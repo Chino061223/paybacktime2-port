@@ -93,8 +93,8 @@ $Programas = [ordered]@{
     'pt2'      = 'paybacktime2'   # menu principal (PT2.EXE)
     '3dgame'   = 'pt2-3dgame'     # la batalla (GAMEDATA\GAME1.DAT)
     'grouped'  = 'pt2-grouped'    # cuartel general / equipos (GAME2.DAT)
-    'weaponed' = 'pt2-weaponed'   # tienda de armas (GAME3.DAT)
-    'itemed'   = 'pt2-itemed'     # tienda de objetos y armaduras (GAME4.DAT)
+    'weaponed' = 'pt2-weaponed'   # editor de armas (GAME3.DAT)
+    'itemed'   = 'pt2-itemed'     # editor de objetos y armaduras (GAME4.DAT)
     'mapedit'  = 'pt2-mapedit'    # editor de mapas (GAME5.DAT)
     'setup'    = 'pt2-setup'      # configuracion de sonido (SETUP.EXE)
 }

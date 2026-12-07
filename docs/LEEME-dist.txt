@@ -14,7 +14,9 @@ la batalla), Impr Pant (captura de pantalla).
 
 El menu principal abre los demas programas:
   pt2-3dgame    batalla
-  pt2-grouped   cuartel general (equipos y soldados)
-  pt2-weaponed  armas
-  pt2-itemed    objetos y armaduras
+  pt2-grouped   cuartel general (equipos, soldados y compras)
+  pt2-weaponed  editor de armas
+  pt2-itemed    editor de objetos y armaduras
   pt2-mapedit   editor de mapas
+
+Guia completa: docs/COMO_JUGAR.md en el repositorio del port.

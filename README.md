@@ -100,6 +100,10 @@ El juego se controla por completo con el teclado, igual que en 1997:
 | F1 | ayuda durante la batalla |
 | Impr Pant | captura de pantalla (`captura-N.ppm`) |
 
+Estas son solo las teclas básicas. La guía completa (cuartel general,
+despliegue, todas las teclas de la batalla, cómo disparar y consejos) está en
+**[docs/COMO_JUGAR.md](docs/COMO_JUGAR.md)**.
+
 ## Cómo lo resolvimos
 
 Lo primero que hicimos fue medir qué tan atado al hardware estaba el código.
@@ -199,8 +203,8 @@ compatibilidad suma 2012 líneas nuevas.
 | Menú principal | `PT2.EXE` | `paybacktime2` | Funciona |
 | Batalla | `GAMEDATA\GAME1.DAT` | `pt2-3dgame` | Funciona, incluida la IA de la CPU |
 | Cuartel general | `GAMEDATA\GAME2.DAT` | `pt2-grouped` | Funciona |
-| Tienda de armas | `GAMEDATA\GAME3.DAT` | `pt2-weaponed` | Funciona |
-| Tienda de objetos | `GAMEDATA\GAME4.DAT` | `pt2-itemed` | Funciona |
+| Editor de armas | `GAMEDATA\GAME3.DAT` | `pt2-weaponed` | Funciona |
+| Editor de objetos y armaduras | `GAMEDATA\GAME4.DAT` | `pt2-itemed` | Funciona |
 | Editor de mapas | `GAMEDATA\GAME5.DAT` | `pt2-mapedit` | Funciona |
 | Configuración | `SETUP.EXE` | `pt2-setup` | Compila; en el port no hace falta configurar la tarjeta de sonido |
 | Efectos de sonido | Sound Blaster | SDL2 | Funciona |
