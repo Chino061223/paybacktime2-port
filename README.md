@@ -1,114 +1,175 @@
-# PaybackTime 2 — port nativo a Linux y Windows
+# PaybackTime 2: port nativo a Linux y Windows
 
-Recompilación del juego de estrategia por turnos **PaybackTime 2** (1997, MS-DOS)
-para **Linux** y **Windows** modernos, a partir de su código fuente original
-en Turbo Pascal 7 y ensamblador i386.
+Proyecto de rescate y recompilación de software abandonado. El objetivo fue
+tomar un juego de MS-DOS con código fuente disponible y hacer que compile y
+corra de forma **nativa** en sistemas actuales de 64 bits, sin DOSBox ni
+ningún otro emulador del ejecutable original.
 
-| | Original (1997) | Este port |
-|---|---|---|
-| Sistema | MS-DOS (modo real, 16 bits) | Linux y Windows (64 bits) |
-| Compilador | Borland Turbo Pascal 7 + TASM | Free Pascal 3.2.2 (`-Mtp`) |
-| Video | VGA modo 13h / 12h, puertos 3C8h-3DAh | SDL2 (ventana escalable 4:3) |
-| Teclado | BIOS INT 16h, IRQ 1 | eventos SDL2 → cola de BIOS emulada |
-| Sonido | Sound Blaster por DMA | SDL2 audio |
-| Rutinas críticas | ensamblador 16 bits (`ASMTOOLS.ASM`, `ROUTE.ASM`) | traducidas a Pascal (`compat/asmtools.pas`) |
+El juego elegido es **PaybackTime 2** (1997), un juego de táctica por turnos
+estilo X-COM. Lo escribieron Niko Nevatie y Kari Luojus en **Turbo Pascal 7**
+con rutinas en **ensamblador i386 de 16 bits**, y años después lo liberaron
+como dominio público.
 
 | Menú principal | Batalla |
 |---|---|
 | ![Menú](docs/img/menu.png) | ![Batalla](docs/img/batalla.png) |
 
-## ¿Por qué es un port inédito?
+## Por qué este juego
 
-El juego original de Niko Nevatie y Kari Luojus se liberó como dominio público
-junto con su código fuente en <https://github.com/nnevatie/paybacktime2>. La
-única manera de jugarlo hasta ahora era el ejecutable de DOS dentro de DOSBox.
-El `PT21W32.exe` que trae el repositorio original es solo un lanzador hecho en
-Delphi; el juego sigue siendo el de DOS. No existe una versión nativa para
-Linux ni para Windows de 64 bits. Este repositorio la crea **recompilando el
-código original**, no emulando el ejecutable.
+Buscábamos un juego que cumpliera tres condiciones:
+
+1. que estuviera abandonado;
+2. que su código estuviera disponible de forma legal;
+3. que **no tuviera ya un port**.
+
+Descartamos Prince of Persia (1989) porque ya existen varios ports.
+PaybackTime 2 sí cumple las tres. El repositorio oficial
+(<https://github.com/nnevatie/paybacktime2>) solo lo distribuye para DOSBox. El
+`PT21W32.exe` que viene incluido parece una versión de Windows, pero al
+revisarlo resulta ser un lanzador hecho en Delphi que sigue ejecutando el
+juego de DOS. No encontramos ninguna versión nativa para Linux ni para Windows
+de 64 bits.
+
+Además el juego es de buen tamaño para un proyecto de semestre:
+
+- 7 programas;
+- unas 12 000 líneas de Pascal en los programas del juego;
+- en todo el código fuente, 355 bloques `asm` y más de 1200 accesos directos
+  a memoria.
 
 ## Compilar y jugar
 
-### Linux (Debian, Ubuntu)
+### Linux
+
+Primero hay que instalar las dependencias según la distribución:
+
+**Debian / Ubuntu / Linux Mint**
 
 ```sh
+sudo apt update
 sudo apt install git python3 fpc libsdl2-dev
-git clone https://github.com/Chino061223/paybacktime2-port.git paybacktime2-port
+```
+
+**Arch / CachyOS / Manjaro / EndeavourOS**
+
+```sh
+sudo pacman -S --needed git python fpc sdl2-compat
+```
+
+> En Arch, `sdl2-compat` es el paquete que hoy provee SDL2. En instalaciones
+> más viejas todavía se llama `sdl2`; cualquiera de los dos funciona.
+
+Después, en ambas distribuciones:
+
+```sh
+git clone https://github.com/Chino061223/paybacktime2-port.git
 cd paybacktime2-port
 scripts/build-linux.sh
 dist/paybacktime2/jugar.sh
 ```
 
-Instrucciones detalladas y solución de problemas: [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md).
+El script descarga el código original, lo convierte, aplica los cambios,
+compila y deja el juego listo en `dist/paybacktime2/`. Sin contar la
+descarga tarda menos de un minuto. Más detalles y solución de errores
+comunes en [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md).
 
-### Windows 10/11
+### Windows
 
-Instale Git, Python 3 y Free Pascal 3.2.2 (win64) y luego, en PowerShell:
+Se necesita instalar Git, Python 3 y Free Pascal 3.2.2. Los enlaces y las
+opciones del instalador están en [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md).
+Luego, en PowerShell:
 
 ```powershell
-git clone https://github.com/Chino061223/paybacktime2-port.git paybacktime2-port
+git clone https://github.com/Chino061223/paybacktime2-port.git
 cd paybacktime2-port
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 dist\paybacktime2\paybacktime2.exe
 ```
 
-Instrucciones detalladas: [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md).
+El script de Windows descarga automáticamente el `SDL2.dll` oficial.
 
 ### Controles
 
-Todo el juego se maneja con el teclado, igual que el original:
+El juego se controla por completo con el teclado, igual que en 1997:
 
 | Tecla | Acción |
 |---|---|
-| Flechas | moverse por los menús, mover y girar al soldado |
+| Flechas | moverse en los menús; mover y girar al soldado |
 | Enter | aceptar |
-| Esc | volver / terminar el turno (en la batalla) |
-| F1 | ayuda dentro de la batalla |
-| Impr Pant | guarda una captura `captura-N.ppm` |
+| Esc | regresar; en la batalla, terminar el turno |
+| F1 | ayuda durante la batalla |
+| Impr Pant | captura de pantalla (`captura-N.ppm`) |
 
-## Cómo funciona la recompilación
+## Cómo lo resolvimos
+
+Lo primero que hicimos fue medir qué tan atado al hardware estaba el código.
+El juego escribe directo en la memoria de video (`mem[$A000:x]`), programa la
+paleta de la VGA por puertos de E/S, lee el teclado con interrupciones de la
+BIOS y usa la Sound Blaster por DMA. Nada de eso existe en un sistema
+operativo moderno.
+
+Había dos caminos posibles:
+
+- **Reescribir todo a mano.** Se perdía casi todo el código original y no
+  había forma de comprobar que el resultado fuera equivalente.
+- **Emular solo lo que el juego espera del PC y automatizar los cambios
+  repetitivos.** Fue el camino que elegimos.
+
+El resultado es este pipeline:
 
 ```
- código original (git, commit fijo)          scripts/upstream.env
+ código original (commit fijo)            scripts/upstream.env
             │
             ▼
- tools/convertir.py ── conversión automática (~1000 líneas, 100 % reproducible)
+ tools/convertir.py ── conversión automática (991 líneas, reproducible)
             │
             ▼
- patches/port.patch ── cambios manuales (~1100 líneas revisadas a mano)
+ patches/port.patch ── cambios manuales (1099 líneas)
             │
             ▼
- fpc -Mtp + compat/ ── capa de compatibilidad DOS → SDL2 (código nuevo)
+ fpc -Mtp + compat/ ── capa de compatibilidad DOS → SDL2
             │
             ▼
  dist/paybacktime2/ ── ejecutables + datos originales del juego
 ```
 
-1. **Código original sin modificar**: los scripts descargan el repositorio
-   original en el commit exacto de [scripts/upstream.env](scripts/upstream.env).
-   Este repositorio no copia ni altera el código del juego.
-2. **Conversión automática** ([tools/convertir.py](tools/convertir.py)):
-   reemplaza los accesos directos al hardware (`mem[$A000:x]`, `port[$3C8]`)
-   y los bloques `asm` más comunes (leer teclado, cambiar modo de video, esperar
-   el retrazado vertical, etc.) por llamadas a la capa de compatibilidad.
-3. **Cambios manuales** ([patches/port.patch](patches/port.patch)): el
-   ensamblador que no sigue un patrón fijo se tradujo a mano a Pascal.
-   Cada cambio está marcado en el código con un comentario `{ PORT: ... }`.
-4. **Capa de compatibilidad** ([compat/](compat/)): emula lo que el juego
-   esperaba de DOS y del PC de 1997. Incluye:
-   - 1 MB de memoria con direcciones `segmento:desplazamiento`;
-   - la VGA (modos 13h y 12h planar, paleta DAC);
-   - el teclado de la BIOS, el temporizador y los archivos de DOS
-     (rutas con `\` y sin distinguir mayúsculas);
-   - `Exec`, para que el menú abra los demás programas.
+1. **Código original sin tocar.** El script descarga siempre el mismo commit
+   del repositorio oficial. Así cualquiera obtiene exactamente el mismo
+   resultado, y el código del juego no tiene que estar en este repositorio.
+2. **Conversión automática** ([tools/convertir.py](tools/convertir.py)). Es
+   un script de Python que reconoce patrones y los cambia por llamadas a la
+   capa de compatibilidad:
+   - `mem[seg:ofs]` → `MemB(seg, ofs)^`;
+   - `port[$3C8] := v` → `OutPortB($3C8, v)`;
+   - bloques `asm` típicos, como leer una tecla con `int 16h`, cambiar el modo
+     de video con `int 10h` o esperar el retrazado vertical.
 
-Más detalle en [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md) y la bitácora de
-problemas y soluciones en [docs/PROCESO.md](docs/PROCESO.md).
+   Antes de buscar patrones oculta los comentarios y las cadenas para no
+   romper texto.
+3. **Cambios manuales** ([patches/port.patch](patches/port.patch)). El
+   ensamblador que no seguía ningún patrón lo tradujimos a Pascal a mano. Cada
+   cambio está marcado en el código con `{ PORT: ... }` para que se pueda
+   revisar.
+4. **Capa de compatibilidad** ([compat/](compat/)). Es el código nuevo:
+   - 1 MB de memoria con direcciones `segmento:desplazamiento`, para que los
+     punteros de 16 bits del juego sigan funcionando;
+   - la VGA en modo 13h y en modo 12h planar, con su paleta;
+   - el teclado de la BIOS;
+   - el temporizador;
+   - el manejo de archivos de DOS (rutas con `\` y sin distinguir mayúsculas);
+   - `Exec`, para que el menú pueda abrir los demás programas;
+   - la traducción a Pascal de `ASMTOOLS.ASM` y `ROUTE.ASM`. Este último es
+     el buscador de caminos que usa la IA.
+
+La lista de herramientas está en [docs/HERRAMIENTAS.md](docs/HERRAMIENTAS.md).
+En [docs/PROCESO.md](docs/PROCESO.md) dejamos la bitácora con los problemas que
+fueron apareciendo y cómo los resolvimos.
 
 ### Cuánto del código original se conserva
 
-`python3 tools/estadisticas.py` (después de compilar) mide, archivo por
-archivo, cuántas líneas del original se compilan sin cambios:
+Queríamos poder demostrar que esto es una **recompilación** y no una
+reescritura, así que hicimos un script que lo mide:
+`python3 tools/estadisticas.py` (se ejecuta después de compilar).
 
 | Archivo | Líneas originales | Sin tocar | Cambiadas por convertir.py | Cambiadas a mano |
 |---|---:|---:|---:|---:|
@@ -126,65 +187,67 @@ archivo, cuántas líneas del original se compilan sin cambios:
 | weaponed.pas | 410 | 372 (90.7%) | 38 | 0 |
 | **Total** | **12219** | **10188 (83.4%)** | **991** | **1099** |
 
-Código nuevo en `compat/`: 2012 líneas. `sbunit.pas` es el controlador de la
-Sound Blaster y se reemplazó casi completo por SDL2.
+El 83.4% del código original se compila sin ningún cambio. El archivo más
+modificado es `sbunit.pas`: era el controlador de la Sound Blaster, programado
+casi todo en código máquina, y lo reemplacé por audio de SDL2. La capa de
+compatibilidad suma 2012 líneas nuevas.
 
-## Estado
+## Estado actual
 
 | Programa | Original | Port | Estado |
 |---|---|---|---|
-| Menú principal | `PT2.EXE` | `paybacktime2` | ✅ funciona |
-| Batalla | `GAMEDATA\GAME1.DAT` | `pt2-3dgame` | ✅ funciona (incluye la IA de la CPU) |
-| Cuartel general | `GAMEDATA\GAME2.DAT` | `pt2-grouped` | ✅ funciona |
-| Tienda de armas | `GAMEDATA\GAME3.DAT` | `pt2-weaponed` | ✅ funciona |
-| Tienda de objetos | `GAMEDATA\GAME4.DAT` | `pt2-itemed` | ✅ funciona |
-| Editor de mapas | `GAMEDATA\GAME5.DAT` | `pt2-mapedit` | ✅ funciona |
-| Configuración | `SETUP.EXE` | `pt2-setup` | ✅ compila (el port no necesita configurar la tarjeta) |
-| Efectos de sonido | Sound Blaster | SDL2 | ✅ |
-| Música AdLib (`RADPLAY.ASM`) | chip FM OPL2 | — | ❌ pendiente: requiere emular el chip OPL2 |
-| Visor de texto | `VIEWFILE.EXE` | — | no portado: el menú no lo usa |
+| Menú principal | `PT2.EXE` | `paybacktime2` | Funciona |
+| Batalla | `GAMEDATA\GAME1.DAT` | `pt2-3dgame` | Funciona, incluida la IA de la CPU |
+| Cuartel general | `GAMEDATA\GAME2.DAT` | `pt2-grouped` | Funciona |
+| Tienda de armas | `GAMEDATA\GAME3.DAT` | `pt2-weaponed` | Funciona |
+| Tienda de objetos | `GAMEDATA\GAME4.DAT` | `pt2-itemed` | Funciona |
+| Editor de mapas | `GAMEDATA\GAME5.DAT` | `pt2-mapedit` | Funciona |
+| Configuración | `SETUP.EXE` | `pt2-setup` | Compila; en el port no hace falta configurar la tarjeta de sonido |
+| Efectos de sonido | Sound Blaster | SDL2 | Funciona |
+| Música | `RADPLAY.ASM` (AdLib) | — | Pendiente: necesita un emulador del chip FM OPL2 |
+| Visor de texto | `VIEWFILE.EXE` | — | No portado; el menú nunca lo usa |
 
-Probado en CachyOS (Arch), en Debian 12 (contenedor Docker limpio) y en Windows (binarios win64 ejecutados con Wine).
+Lo probamos en tres entornos:
 
-## Qué contiene este repositorio
+- **CachyOS** (Arch), donde lo desarrollamos;
+- **Debian 12** en un contenedor Docker limpio, siguiendo estas mismas
+  instrucciones desde cero, para asegurar que funcionan en una instalación
+  nueva;
+- **Windows de 64 bits**: compilamos los ejecutables win64 y los corrimos con Wine.
 
-Este repositorio **no incluye el código fuente ni los datos del juego**. Solo
-contiene lo necesario para recompilarlo:
+Para las pruebas agregamos un modo sin ventana que simula pulsaciones de
+teclas y guarda capturas de pantalla. Con él pudimos recorrer automáticamente
+todo el flujo, desde el menú hasta el turno de la CPU (ver
+[docs/BUILD_LINUX.md](docs/BUILD_LINUX.md#pruebas-automáticas-sin-ventana)).
 
-- **scripts** de compilación para Linux y Windows;
-- **herramientas** de conversión;
-- la **capa de compatibilidad** (`compat/`);
-- los **cambios** (`patches/port.patch`);
-- la **documentación**.
+## Qué hay en este repositorio
 
-El código original se descarga del repositorio oficial
-(<https://github.com/nnevatie/paybacktime2>) al ejecutar el script de
-compilación. Se usa siempre el mismo commit, fijado en `scripts/upstream.env`.
-Las carpetas `build/` y `dist/`, que sí contienen el código y los datos del
-juego, se generan localmente y están excluidas de git (`.gitignore`).
-
-## Estructura del repositorio
+Aquí **no está el código fuente ni los datos del juego**. Solo están las
+herramientas para recompilarlo:
 
 ```
-compat/           capa de compatibilidad DOS → SDL2 (código nuevo)
-patches/          cambios manuales al código original (port.patch)
-scripts/          build-linux.sh, build-windows.ps1, upstream.env
-tools/            convertir.py y herramientas auxiliares
-docs/             documentación
-build/, dist/     se generan al compilar (no están en git)
+scripts/     build-linux.sh, build-windows.ps1 y el commit fijo del original
+tools/       convertir.py, estadisticas.py y utilidades de desarrollo
+compat/      capa de compatibilidad DOS → SDL2
+patches/     cambios manuales al código original (port.patch)
+docs/        instrucciones, herramientas y bitácora del proceso
 ```
+
+El código del juego se descarga del repositorio oficial al ejecutar el
+script. Las carpetas `build/` y `dist/` se generan en cada máquina y están
+excluidas de git.
 
 ## Autores
 
 - Oscar Gabriel Rogelio Jiménez Hernández
 - Roberto Joshua García Solis
 
-## Licencia y créditos
+## Créditos y licencia
 
 - **PaybackTime 2** © 1994-1997 Niko Nevatie y Kari Luojus, liberado como
-  dominio público: <https://github.com/nnevatie/paybacktime2>. Los datos del
-  juego se descargan de ese repositorio al compilar.
-- Fuente 8x8 de `compat/font8x8.inc`: *font8x8* de Daniel Hepper (dominio
-  público), en sustitución de la fuente de la ROM de la VGA.
-- Código del port (scripts, herramientas, `compat/`, `patches/`): dominio
-  público / [Unlicense](LICENSE), igual que el juego original.
+  dominio público: <https://github.com/nnevatie/paybacktime2>.
+- La fuente 8x8 de `compat/font8x8.inc` es *font8x8* de Daniel Hepper, de
+  dominio público. Sustituye a la fuente que el juego leía de la ROM de la
+  VGA.
+- El código del port se publica bajo la [Unlicense](LICENSE) (dominio
+  público), igual que el juego original.

@@ -18,7 +18,7 @@ sudo apt install git python3 fpc libsdl2-dev
 | `fpc` | Free Pascal 3.2.x, el compilador compatible con Turbo Pascal 7 |
 | `libsdl2-dev` | la biblioteca SDL2 (video, teclado, sonido) |
 
-En otras distribuciones: `sudo pacman -S git python fpc sdl2` (Arch) o
+En otras distribuciones: `sudo pacman -S --needed git python fpc sdl2-compat` (Arch, CachyOS) o
 `sudo dnf install git python3 fpc SDL2-devel` (Fedora).
 
 ## 2. Descargar este repositorio y compilar
