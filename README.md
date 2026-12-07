@@ -43,7 +43,7 @@ Además el juego es de buen tamaño para un proyecto de semestre:
 
 Primero hay que instalar las dependencias según la distribución:
 
-**Debian / Ubuntu / Linux Mint**
+**Debian / Ubuntu / Linux Mint / PikaOS**
 
 ```sh
 sudo apt update
@@ -217,6 +217,8 @@ Lo probamos en tres entornos:
 - **Debian 12** en un contenedor Docker limpio, siguiendo estas mismas
   instrucciones desde cero, para asegurar que funcionan en una instalación
   nueva;
+- **Debian sid** (la base de PikaOS) en Docker, clonando el repositorio
+  desde GitHub;
 - **Windows de 64 bits**: compilamos los ejecutables win64 y los corrimos con Wine.
 
 Para las pruebas agregamos un modo sin ventana que simula pulsaciones de

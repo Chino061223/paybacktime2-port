@@ -1,7 +1,8 @@
 # Compilar en Linux
 
 Probado en **Debian 12 (bookworm)** y en Arch/CachyOS. Las
-mismas instrucciones sirven para Ubuntu, Linux Mint y otras distribuciones
+mismas instrucciones sirven para Ubuntu, Linux Mint, PikaOS (basado en Debian
+sid; también lo probamos en un contenedor `debian:sid`) y otras distribuciones
 basadas en Debian.
 
 ## 1. Instalar las dependencias
