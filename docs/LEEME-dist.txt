@@ -1,0 +1,20 @@
+PaybackTime 2 - port nativo (Linux / Windows)
+=============================================
+
+Juego de estrategia por turnos de 1997 (MS-DOS) recompilado desde su
+codigo fuente original, liberado como dominio publico por sus autores
+Niko Nevatie y Kari Luojus.
+
+Jugar:
+  Linux:    ./jugar.sh
+  Windows:  paybacktime2.exe
+
+Controles: flechas, Enter, Esc (volver / terminar turno), F1 (ayuda en
+la batalla), Impr Pant (captura de pantalla).
+
+El menu principal abre los demas programas:
+  pt2-3dgame    batalla
+  pt2-grouped   cuartel general (equipos y soldados)
+  pt2-weaponed  armas
+  pt2-itemed    objetos y armaduras
+  pt2-mapedit   editor de mapas

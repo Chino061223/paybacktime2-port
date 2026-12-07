@@ -1,0 +1,8 @@
+work/
+build/
+dist/
+*.o
+*.ppu
+*.a
+*.exe
+__pycache__/

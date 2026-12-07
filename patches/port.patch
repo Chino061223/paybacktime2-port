@@ -1,0 +1,1706 @@
+diff --git c/3dgame.pas i/3dgame.pas
+index 56c3aad..eb74423 100644
+--- c/3dgame.pas
++++ i/3dgame.pas
+@@ -59,12 +59,14 @@ val(paramstr(2),mver,code);if(mver=1)then musics:=1;
+ val(paramstr(3),base,code);
+ val(paramstr(4),dma,code);
+ val(paramstr(5),irq,code);
+-val(paramstr(6),ownseg,code);
+-val(paramstr(7),musaseg,code);
+-val(paramstr(8),wo,code);MemW(seg(musaptr),ofs(musaptr))^:=wo;
+-val(paramstr(9),wo,code);MemW(seg(musaptr),ofs(musaptr)+2)^:=wo;
++{ PORT: en DOS el lanzador (PT2.EXE) reservaba estos bloques y pasaba sus
++  segmentos como parametros 6-9 y 11; en un sistema moderno cada proceso
++  tiene su propia memoria, asi que el juego los reserva aqui. }
++getmem(ma,64000);ownseg:=seg(ma^);
++getmem(musaptr,14000);musaseg:=seg(musaptr^);
+ val(paramstr(10),debug,code);
+-val(paramstr(11),tuneseg,code);
++getmem(ma,7800);tuneseg:=seg(ma^);
++
+ end else begin
+ BiosSetMode($3);for i:=1 to 26 do writeln;goxy(0,0);
+ writeln('Error occured     : STARTED THE WRONG FILE.');
+diff --git c/gamemisc.pas i/gamemisc.pas
+index f3dd0d8..d0fda15 100644
+--- c/gamemisc.pas
++++ i/gamemisc.pas
+@@ -104,47 +104,21 @@ end;
+ end;
+ 
+ procedure remshade(ax,ay,col:byte);
+-var wo1,colamo:word;
++var wo1,colamo,prow:word;
+ begin
+ wo1:=ax+10+ay*320;
+ colamo:=1500*col;
+-asm
+-push ds;
+-mov si,colamo
+-mov di,wo1;
+-mov es,ownseg;
+-mov ds,visibseg;
+-mov bx,10
+-@lope:
+-mov cx,62;
+-rep movsw;
+-add di,196
+-dec bx
+-jnz @lope;
+-pop ds;
+-end;
++{ PORT: asm original: 10 filas de 124 bytes de visibseg:colamo a ownseg:wo1 }
++for prow:=0 to 9 do move(MemB(visibseg,colamo+prow*124)^,MemB(ownseg,wo1+prow*320)^,124);
+ end;
+ 
+ procedure shade(ax,ay,col:byte);
+-var ncor,wo1,wo2,colamo:word;
++var ncor,wo1,wo2,colamo,prow:word;
+ begin
+ wo1:=ax+10+ay*320;
+ colamo:=1500*col;
+-asm
+-push ds;
+-mov es,visibseg;
+-mov di,colamo
+-mov si,wo1;
+-mov ds,ownseg;
+-mov bx,10
+-@lope:
+-mov cx,62;
+-rep movsw;
+-add si,196
+-dec bx
+-jnz @lope;
+-pop ds;
+-end;
++{ PORT: asm original: 10 filas de 124 bytes de ownseg:wo1 a visibseg:colamo }
++for prow:=0 to 9 do move(MemB(ownseg,wo1+prow*320)^,MemB(visibseg,colamo+prow*124)^,124);
+ if(col=0)then for wo1:=ay to ay+9 do for wo2:=ax+10 to ax+133 do
+ if(MemB(ownseg,(wo1 shl 8)+(wo1 shl 6)+wo2)^<>8)then
+ begin
+@@ -1183,13 +1157,16 @@ MemW(ownseg,cord+963)^:=$0e0e;
+ MemW(ownseg,cord+1283)^:=$0e0e;
+ end;
+ 
+-procedure deptoscre(cord:word;col:byte);assembler;
+-asm mov es,ownseg;mov di,cord;mov bl,col;mov ax,4
+-@loop:
+-mov [es:di],bl;mov [es:di+2],bl;mov [es:di+4],bl;mov [es:di+6],bl;
+-mov [es:di+321],bl;mov [es:di+323],bl;mov [es:di+325],bl;mov [es:di+327],bl;
+-add di,640;dec ax
+-jnz @loop
++procedure deptoscre(cord:word;col:byte);
++{ PORT: asm original traducido: rejilla de puntos de 4x4 sobre ownseg }
++var di:word;n:integer;
++begin
++di:=cord;
++for n:=1 to 4 do begin
++MemB(ownseg,di)^:=col;MemB(ownseg,di+2)^:=col;MemB(ownseg,di+4)^:=col;MemB(ownseg,di+6)^:=col;
++MemB(ownseg,di+321)^:=col;MemB(ownseg,di+323)^:=col;MemB(ownseg,di+325)^:=col;MemB(ownseg,di+327)^:=col;
++inc(di,640);
++end;
+ end;
+ 
+ procedure draw2dmap;var x1,y1,x2,y2,lig:byte;
+diff --git c/mapedit.pas i/mapedit.pas
+index 622cd57..aa2e881 100644
+--- c/mapedit.pas
++++ i/mapedit.pas
+@@ -72,124 +72,33 @@ wipe(ownseg,$a000,0,0,16000);
+ BiosReadKey;
+ end;
+ 
+-procedure line_of_sight(x1,y1,x2,y2:word);
+-assembler;
+-var start,ddx,ddy,sx,sy:word;              { locals }
+-asm
+-    { losseg,losofs,entseg,entofs }
+-
+-    mov  ax,[y1]
+-    mov  es,losseg
+-    mov  di,[x1]
+-
+-    cmp  ax,[y2]
+-    jne  @ok_coords
+-    cmp  di,[x2]
+-    jne  @ok_coords
+-    mov  al,1
+-    jmp  @exit
+-
+-@ok_coords:
+-
+-    shl  di,7
+-    mov  si,entofs
+-    xor  bx,bx
+-    add  di,losofs
+-    push ds
+-    add  di,ax
+-    mov  ds,entseg    { locals should stay in codeseg... }
+-    sub  di,129
+-
+-    clc
+-    mov  ax,[x2]
+-    mov  dx,128
+-    sub  ax,[x1]
+-    jnc  @l1
+-    neg  ax
+-    mov  dx,-128 { 0ffffh }
+-@l1:
+-    mov  [ddx],ax
+-    mov  [sx],dx
+-    mov  ax,[y2]
+-    clc
+-    mov  dx,1    { width of map }
+-    sub  ax,[y1]
+-    jnc  @l2
+-    neg  ax
+-    mov  dx,-1   { -width of map }
+-@l2:
+-    mov  [start],di
+-
+-    mov  [ddy],ax
+-    mov  [sy],dx
+-    cmp  ax,[ddx]
+-    ja   @l5
+-    mov  cx,[ddx]
+-    mov  dx,[ddx]
+-{    inc  cl}
+-    shr  dx,1
+-
+-    { ok, let's check it }
+-@l3:
+-    mov  bl,[es:di]       { al=map[di] }
+-    mov  al,[ds:si+bx]    { al=enterable or not }
+-    or   al,al
+-    je   @done1
+-
+-@no1:
+-    clc
+-    add  di,[sx]
+-    sub  dx,[ddy]
+-    jnc  @l4
+-    add  di,[sy]
+-    add  dx,[ddx]
+-@l4:
+-    dec  cl
+-    jnz  @l3
+-    jmp  @l8
+-@l5:
+-    mov  cx,[ddy]
+-{    inc  cl}
+-    mov  dx,[ddy]
+-    shr  dx,1
+-
+-    { ok, let's check it }
+-@l6:
+-    mov  bl,[es:di]       { al=map[di] }
+-    mov  al,[ds:si+bx]    { al=enterable or not }
+-    or   al,al
+-    je   @done2
+-
+-@no2:
+-    clc
+-    add  di,[sy]
+-    sub  dx,[ddx]
+-    jnc  @l7
+-    add  di,[sx]
+-    add  dx,[ddy]
+-@l7:
+-    dec  cl
+-    jnz  @l6
+-@l8:
+-    mov  al,1
+-    pop  ds
+-    jmp  @exit
+-
+-@done1:
+-    { check if we'll have to fake the visibility }
+-    { CASE: The first block (should be seen) }
+-    cmp di,[start]
+-    je  @no1
+-
+-@done2:
+-    { check if we'll have to fake the visibility }
+-    { CASE: The first block (should be seen) }
+-    cmp di,[start]
+-    je  @no2
+-
+-    pop  ds
+-@exit:
+-
++function line_of_sight(x1,y1,x2,y2:word):byte;
++{ PORT: traduccion a Pascal del bloque asm original (igual que en VARUNIT):
++  linea de Bresenham sobre map[] consultando firable[]; 1 = hay vision. }
++var start,ddx,ddy,sx,sy,di,dx,b:word;cl:byte;xmajor:boolean;
++label fin;
++begin
++line_of_sight:=1;
++if(y1=y2)and(x1=x2)then goto fin;
++di:=word(x1 shl 7)+losofs+y1-129;
++if x2>=x1 then begin ddx:=x2-x1;sx:=128;end else begin ddx:=x1-x2;sx:=word(-128);end;
++if y2>=y1 then begin ddy:=y2-y1;sy:=1;end else begin ddy:=y1-y2;sy:=word(-1);end;
++start:=di;
++xmajor:=not(ddy>ddx);
++if xmajor then begin cl:=lo(ddx);dx:=ddx shr 1;end else begin cl:=lo(ddy);dx:=ddy shr 1;end;
++repeat
++  b:=MemB(losseg,di)^;
++  if(MemB(entseg,entofs+b)^=0)and(di<>start)then begin line_of_sight:=0;goto fin;end;
++  if xmajor then begin
++    inc(di,sx);
++    if dx<ddy then begin dx:=dx-ddy;inc(di,sy);inc(dx,ddx);end else dx:=dx-ddy;
++  end else begin
++    inc(di,sy);
++    if dx<ddx then begin dx:=dx-ddx;inc(di,sx);inc(dx,ddy);end else dx:=dx-ddx;
++  end;
++  dec(cl);
++until cl=0;
++fin:
+ end;
+ 
+ 
+@@ -200,10 +109,13 @@ for w:=1 to t do
+ VRetrace;
+ end;
+ 
+-procedure depput(toseg,cord,infoseg:word;col:byte);assembler;
+-asm push ds;mov cl,col;mov es,toseg;mov di,cord;xor dx,dx;xor si,si;mov ds,infoseg;
+-@mainloop: mov ax,[ds:si];add di,ax;add si,2;mov [es:di],cl;
+-inc dx;cmp dx,224;jb @mainloop;pop ds;end;
++procedure depput(toseg,cord,infoseg:word;col:byte);
++{ PORT: asm original traducido a Pascal: 224 saltos leidos de infoseg }
++var di,si,dx:word;
++begin
++di:=cord;si:=0;
++for dx:=1 to 224 do begin inc(di,MemW(infoseg,si)^);inc(si,2);MemB(toseg,di)^:=col;end;
++end;
+ 
+ procedure setpal(n,r,g,b:byte);begin OutPortB($3c8, n);OutPortB($3c9, r);OutPortB($3c9, g);OutPortB($3c9, b);end;
+ 
+@@ -345,10 +257,7 @@ if (lightx[i]=xt)and(lighty[i]=yt)then
+    for yt1:=yt-(1+tlt*3) to yt+(1+tlt*3) do
+    for xt1:=xt-(1+tlt*3) to xt+(1+tlt*3) do
+        begin
+-       line_of_sight(xt,yt,xt1,yt1);
+-        asm
+-        mov lio,al
+-        end;
++       lio:=line_of_sight(xt,yt,xt1,yt1);
+         if lio=1 then
+         inc(lightmap[xt1,yt1],preclights[tlt,xt-xt1,yt-yt1]);
+        end;
+@@ -383,32 +292,29 @@ begin
+ end;
+ end;{proc }
+ 
+-procedure deptoscre(cord:word;col:byte);assembler;
+-asm mov es,ownseg;mov di,cord;mov bl,col;
+-mov [es:di],bl;mov [es:di+3],bl;mov [es:di+6],bl;
+-mov [es:di+321],bl;mov [es:di+324],bl;mov [es:di+327],bl;
+-mov [es:di+642],bl;mov [es:di+645],bl;
+-mov [es:di+960],bl;mov [es:di+963],bl;mov [es:di+966],bl;
+-mov [es:di+1281],bl;mov [es:di+1284],bl;mov [es:di+1287],bl;
+-mov [es:di+1602],bl;mov [es:di+1605],bl;mov [es:di+1920],bl;
+-mov [es:di+1923],bl;mov [es:di+1926],bl;
+-mov [es:di+2241],bl;mov [es:di+2244],bl;mov [es:di+2247],bl;
++procedure deptoscre(cord:word;col:byte);
++{ PORT: asm original traducido a Pascal: puntos del marcador de despliegue }
++const o:array[1..22] of word=(0,3,6,321,324,327,642,645,960,963,966,1281,1284,1287,1602,1605,1920,1923,1926,2241,2244,2247);
++var n:integer;
++begin
++for n:=1 to 22 do MemB(ownseg,cord+o[n])^:=col;
+ end;
+ 
+ function filload(s12:string):string;
+ procedure point(ax,ay,lx,ly:word;col:byte);var wo:word;begin
+ for wo:=ax to lx do begin MemB(ownseg,wo+ay*320)^:=col;MemB(ownseg,wo+ly*320)^:=col;end;
+ for wo:=ay to ly do begin MemB(ownseg,wo*320+ax)^:=col;MemB(ownseg,wo*320+lx)^:=col;end;end;
++var dtabuf:array[0..12] of byte; { PORT: copia del nombre de la DTA }
+ procedure getfirst(name:string;arc:word);
+ begin filseg:=seg(name);filofs:=ofs(name);inc(filofs,1);
+-asm push ds;mov al,0;mov ah,$2f;int $21;mov dtaofs,bx;mov dtaseg,es;pop ds;end;for i3:=34 to 41 do MemB(dtaseg,dtaofs+i3)^:=0;
+-asm push ds;stc;mov cx,arc;mov al,0;mov ah,$4e;mov dx,filofs;mov ds,filseg;int $21;pop ds;mov code,ax;end;
+-if code=0 then move(MemB(dtaseg,dtaofs+30)^,MemB(infoseg,1)^,12);end;
++{ PORT: INT 21h AH=4Eh (buscar primer archivo) }
++code:=DosFindFirst(name,@dtabuf);
++if code=0 then move(dtabuf,MemB(infoseg,1)^,12);end;
++
+ procedure getnext;
+-begin for i3:=34 to 41 do MemB(dtaseg,dtaofs+i3)^:=0;
+-asm mov al,0;mov ah,$2f;int $21;mov dtaofs,bx;mov dtaseg,es;push ds;stc;
+-mov al,0;mov ah,$4f;mov dx,filofs;mov ds,filseg;int $21;pop ds;mov code,ax;end;
+-if code=0 then move(MemB(dtaseg,dtaofs+30)^,MemB(infoseg,1+fils*12)^,12);end;
++begin { PORT: INT 21h AH=4Fh (buscar siguiente archivo) }
++code:=DosFindNext(@dtabuf);
++if code=0 then move(dtabuf,MemB(infoseg,1+fils*12)^,12);end;
+ procedure uppage;begin
+ for a3:=(page-1)*15+1 to (page-1)*15+15 do begin
+ for i3:=(a3-1)*12+1 to a3*12 do s[i3-(a3-1)*12]:=chr(MemB(infoseg,i3)^);
+@@ -499,11 +405,20 @@ procedure drawpics;var plnu,col:byte;
+ procedure textnew(co:word;text:string;col:byte);
+ var ty,tx,c:integer;begin for c:=1 to length(text) do for tx:=1 to 8 do for ty:=1 to 8 do
+ if MemB($f000,$fa6e+ord(text[c])*8+ty-1)^ and ($80shr(tx-1))<>0 then MemB(newseg,co+ty*290+tx+(c-1)*8)^:=col;end;
+-procedure newput(times,gfxofs,infofs,iseg:word);assembler;
+-asm push ds;mov es,newseg;xor di,di;xor dx,dx;mov ds,gfxseg;mov si,gfxofs;mov bx,infofs;
+-@mainloop: push ds;mov ds,iseg;mov ax,[ds:bx];add di,ax;mov cx,[ds:bx+2];add bx,4;pop ds;
+-shr cx,1;jnc @inloop;movsb;or cx,cx;jz @end1;@inloop: movsw;dec cx;jnz @inloop;
+-@end1: inc dx;cmp dx,times;jb @mainloop;pop ds;end;
++procedure newput(times,gfxofs,infofs,iseg:word);
++{ PORT: asm original traducido a Pascal: sprite comprimido (saltos y tramos
++  leidos de iseg) copiado a newseg:0 sin oscurecer }
++var di,si,bx,cx,dx:word;
++begin
++di:=0;si:=gfxofs;bx:=infofs;dx:=0;
++repeat
++  inc(di,MemW(iseg,bx)^);cx:=MemW(iseg,bx+2)^;inc(bx,4);
++  if odd(cx) then begin MemB(newseg,di)^:=MemB(gfxseg,si)^;inc(di);inc(si);end;
++  cx:=cx shr 1;
++  while cx<>0 do begin MemW(newseg,di)^:=MemW(gfxseg,si)^;inc(di,2);inc(si,2);dec(cx);end;
++  inc(dx);
++until dx>=times;
++end;
+ begin clear(newseg,3000);
+ if(mp<>0)then newput(ttimes[mp],tgfxofs[mp],tinfofs[mp],infoseg);
+ 
+@@ -1015,7 +930,9 @@ for i:=1 to mapy do for a:=1 to mapx do map[a,i]:=mp;end;
+ loadpic(svfname);if(n3d=true)then drawpics;
+ end;
+ 
+-#59:begin helpscreen;end;
++{ PORT: etiqueta #59 duplicada en el original; Turbo Pascal 7 usaba la primera
++  (linea "#59:begin inc(light)..."), asi que esta nunca se ejecutaba.
++#59:begin helpscreen;end; }
+ 
+ { Quitting }
+ #1:begin window(31,61,249,81,9);textxy(58,66,'Do you want to quit ? (y/N)',52);
+diff --git c/pbtunit.pas i/pbtunit.pas
+index 863023a..a63efdf 100644
+--- c/pbtunit.pas
++++ i/pbtunit.pas
+@@ -479,7 +479,7 @@ until(wo>=dist[teami,man])or(problem=1);           { Repeat until - loop }
+ 
+ if(problem=1)then begin  { NEW ROUTE }
+ 
+-asm mov ax,0101h;mov cx,10000;mov es,gfxseg;xor di,di;cld;rep stosw;end;
++fillchar(MemB(gfxseg,0)^,20000,1); { PORT: asm REP STOSW con AX=0101h }
+ for wox:=1 to mapx do for woy:=1 to mapy do if(enter[map[wox,woy]]=true)or
+ (map[wox,woy]=34)or(map[wox,woy]=35)or(map[wox,woy]=38)or(map[wox,woy]=39)then
+ MemB(gfxseg,wox+woy*128)^:=0;
+@@ -492,8 +492,7 @@ clear(ownseg,16000);for wo:=0 to 15000 do MemW(ownseg,wo*2)^:=routedist+1;
+ 
+ f1:=friend[teami,man] div warriors;
+ f2:=friend[teami,man]-f1*warriors;
+-routestart(ownseg,gfxseg,plx[teami,man],ply[teami,man],plx[f1,f2],ply[f1,f2],routedist);
+-asm mov nwo,ax;end;
++nwo:=routestart(ownseg,gfxseg,plx[teami,man],ply[teami,man],plx[f1,f2],ply[f1,f2],routedist);
+ dist[teami,man]:=nwo;
+ 
+ routep[teami,man]:=1;
+@@ -761,7 +760,7 @@ for allw:=1 to gr[teami] do if(dead[teami,allw]=false)then begin
+ meleeaiding(teami,allw);
+ hinvestigate(teami,allw);
+ 
+-asm mov ax,0101h;mov cx,10000;mov es,gfxseg;xor di,di;cld;rep stosw;end;
++fillchar(MemB(gfxseg,0)^,20000,1); { PORT: asm REP STOSW con AX=0101h }
+ for wox:=1 to mapx do for woy:=1 to mapy do if(enter[map[wox,woy]]=true)or
+ (map[wox,woy]=34)or(map[wox,woy]=35)or(map[wox,woy]=38)or(map[wox,woy]=39)then
+ MemB(gfxseg,wox+woy*128)^:=0;
+@@ -783,9 +782,8 @@ f1:=friend[teami,allw] div warriors;
+ f2:=friend[teami,allw]-f1*warriors;
+ 
+ if(aidelay[teami,allw]>0)and(aipatrol[teami,allw]=1)then begin
+-  routestart(ownseg,gfxseg,plx[teami,allw],ply[teami,allw],
+-  aipatrolx[teami,allw],aipatroly[teami,allw],routedist);
+-  asm mov nwo,ax;end;dist[teami,allw]:=nwo;
++  nwo:=routestart(ownseg,gfxseg,plx[teami,allw],ply[teami,allw],
++  aipatrolx[teami,allw],aipatroly[teami,allw],routedist);dist[teami,allw]:=nwo;
+   routep[teami,allw]:=1;
+   clear1(visibseg,teami*10000+allw*500-500,124);
+   move_custom(MemB(ownseg,50000)^,MemB(visibseg,teami*10000+allw*500-500)^,500);
+@@ -793,8 +791,7 @@ if(aidelay[teami,allw]>0)and(aipatrol[teami,allw]=1)then begin
+   end;
+ 
+ if(aidelay[teami,allw]<=0)then begin
+-  routestart(ownseg,gfxseg,plx[teami,allw],ply[teami,allw],plx[f1,f2],ply[f1,f2],routedist);
+-  asm mov nwo,ax;end;dist[teami,allw]:=nwo;
++  nwo:=routestart(ownseg,gfxseg,plx[teami,allw],ply[teami,allw],plx[f1,f2],ply[f1,f2],routedist);dist[teami,allw]:=nwo;
+ 
+   routep[teami,allw]:=1;
+   clear1(visibseg,teami*10000+allw*500-500,124);
+diff --git c/pt2.pas i/pt2.pas
+index 3a69a3b..f4e6236 100644
+--- c/pt2.pas
++++ i/pt2.pas
+@@ -213,23 +213,10 @@ MemB($a000,80*(y+15)+25+i)^:=255;
+ end;
+ {mem[$a000:25+80*(295+i)]:=128;}
+ y:=y*80;
+-asm
+-mov ax,$a000
+-mov es,ax
+-mov di,y
+-add di,24
+-
+-{mov ax,0e02h
+-mov dx,03c4h
+-out dx,ax}
+-
+-mov cx,16
+-@loop1:
+-mov byte ptr [es:di],255
+-mov byte ptr [es:di+33],255
+-add di,80
+-dec cx
+-jnz @loop1
++{ PORT: asm original traducido: lados verticales del marcador (16 filas) }
++for i:=0 to 15 do begin
++MemB($a000,y+24+i*80)^:=255;
++MemB($a000,y+24+33+i*80)^:=255;
+ end;
+ end;
+ 
+diff --git c/sbunit.pas i/sbunit.pas
+index 097825d..079e7ba 100644
+--- c/sbunit.pas
++++ i/sbunit.pas
+@@ -117,608 +117,103 @@ procedure play(f:string;freq:word);
+ 
+ implementation
+ 
+-Var
+-   { Set on call to SB_DetectBase and SB_SetBaseAddr. Default=22xh.         }
+-   ReadPort,                           { DSP Read Data port (2xAh).         }
+-   WritePort,                          { DSP Write Data or Command port     }
+-                                       { (2xCh).                            }
+-   DataPort : word;                    { DSP Data Available port (2xEh).    }
++{ PORT: la implementacion original programaba la Sound Blaster (puertos
++  2x6h-2xEh, controlador DMA 8237 y una interrupcion IRQ propia) con codigo
++  maquina en linea.  En el port la interfaz de la unidad se mantiene igual y
++  el sonido se envia a SDL2 (compat/sdlaudio.pas).  Las rutinas de bajo
++  nivel de la tarjeta quedan vacias porque ya no hay tarjeta que programar.
++  La musica (RADPLAY.OBJ, un reproductor de Reality AdLib Tracker para el
++  chip OPL2) no se ha portado: initplayer/endplayer/playmusic no hacen nada. }
+ 
+-   { Set on call to SB_SetIRQ. Default=5. }
+-   SB_Int : byte;                      { Interrupt number (IRQ+8).          }
+-
+-   DMAChannel : byte;                  { DMA channel for Blaster.           }
+-   OldIntHandler : pointer;            { Storage for old interrupt routine. }
+-
+-   ResetPort    : word;
+-   PollPort     : word;
+-
+-
+-{ ------ Control procedures ----------------------------------------------- }
+-        procedure WriteDSP(Value: byte);
+-            Inline
+-              (
+-                $8B/$16/>WritePort/    {MOV   DX, WritePort (Variable)  }
+-                $EC/                   {IN    AL, DX                    }
+-                $24/$80/               {AND   AL, 80h                   }
+-                $75/$FB/               {JNZ   -05                       }
+-                $58/                   {POP   AX                        }
+-                $8B/$16/>WritePort/    {MOV   DX, WritePort (Variable)  }
+-                $EE                    {OUT   DX, AL                    }
+-              );
+-        function ReadDSP: byte;
+-            Inline
+-              (
+-                $8B/$16/>PollPort/     {MOV   AL, PollPort  (Variable)  }
+-                $EC/                   {IN    AL, DX                    }
+-                $24/$80/               {AND   AL, 80h                   }
+-                $74/$FB/               {JZ    -05                       }
+-                $8B/$16/>ReadPort/     {MOV   DX, ReadPort  (Variable)  }
+-                $EC                    {IN    AL,DX                     }
+-              );
++uses sdlaudio;
+ 
+ Function SB_DSPReset(BaseAddr : word) : boolean;
+-{ Resets the Sound Blaster DSP - necessary whenever any major changes are   }
+-{ made to its function. BaseAddr is the base address (210h,220h,etc.)       }
+-{ Returns TRUE if successful, FALSE otherwise.                              }
+-
+-{ The procedure here is as follows:                                         }
+-{     1. Pulse the DSP reset port (2x6h). This involves sending a 1, a      }
+-{        delay, then sending a 0. (Length of delay is suggested at 1msec;   }
+-{        using a larger value will ensure compatibility with faster         }
+-{        processors. Speed here is usually not critical but experiment for  }
+-{        best results if required.)                                         }
+-{     2. Continue reading from the DSP Read Data port (2xAh) until 0AAh is  }
+-{        returned or the counter expires. If 0AAh is returned, the card     }
+-{        reset was succesful; if not, the base address must be incorrect    }
+-{        or the reset delay (step 1) too short. The counter is used to      }
+-{        prevent lockup - if the Blaster does not respond with 0AAh after   }
+-{        about 1000 (arbitrary) reads, take action to return an error.      }
+-
+-   Var
+-      Counter : integer;               { Counter for port reads.            }
+-
+-   Begin
+-      { Pulse DSP Reset }
+-      OutPortB(BaseAddr+6, 1);           { Begin pulse to port 2x6h.          }
+-      Delay(10);                       { I use 15 msec; experiment if you   }
+-                                       { want more speed.                   }
+-      OutPortB(BaseAddr+6, 0);           { End pulse to port 2x6h.            }
+-
+-      { Loop until DSP Read Data returns 0AAh or counter expires.           }
+-      Counter := 1000;                 { Use whatever you want - 1000 is    }
+-                                       { a safety for faster processors.    }
+-
+-      { Loop until port 2xAh returns 0AAh or counter expires.               }
+-      Repeat
+-         Dec(Counter);
+-      Until ((InPortB(BaseAddr+$0A) = $AA) OR (Counter = 0));
+-      { Incidentally, this loop never iterates more than 10 times on my     }
+-      { 386/33 - 1000 is obviously overkill, but (like I mentioned before)  }
+-      { timing for this procedure isn't very significant.                   }
+-
+-      SB_DSPReset := Not(Counter = 0); { Return TRUE if successful.         }
+-
+-   end; { End SB_DSPReset. }
+-
++begin SB_DSPReset := true; end;
+ 
+ Procedure SB_DetectBase(Var BaseAddr : word);
+-{ Detects the base I/O address of the Sound Blaster card and returns it to  }
+-{ BaseAddr. If none detected, returns 0. Card is automatically initialized  }
+-{ as part of the detection routine.                                         }
+-
+-{ Procedure: Checks the result of SB_DSPReset for I/O addresses 210h to 260h}
+-{            and returns the correct address.                               }
+-
+-   Begin
+-      BaseAddr := $210;                { Start at first possible I/O port.  }
+-
+-      { Try to reset each address until successful or overshot. }
+-      While ((BaseAddr < $270) AND (Not(SB_DSPReset(BaseAddr)))) do
+-         Inc(BaseAddr,$10);
+-
+-      { Return 0 if none found. }
+-      If (BaseAddr = $270)
+-         then
+-            BaseAddr := 0
+-         else
+-            SB_SetBaseAddr(BaseAddr);
+-            { Procedure to set internal variables already exists, so use it.}
+-
+-   end; { End SB_DetectBase. }
+-
++begin BaseAddr := $220; end;
+ 
+ Procedure SB_SetBaseAddr(BaseAddr : word);
+-{ Sets internal variables relative to the given base address of the card.   }
+-
+-   Begin
+-      ReadPort := BaseAddr + $0A;      { DSP Read Data port.                }
+-      WritePort := BaseAddr + $0C;     { DSP Write Data or Command.         }
+-      DataPort := BaseAddr + $0E;      { DSP Data Available port.           }
+-   end;
+-
++begin base := BaseAddr; end;
+ 
+ Procedure SB_SetIRQ(IRQ : byte);
+-{ Sets the internal IRQ variable to the IRQ of the card.                    }
+-   Begin
+-      SB_Int := IRQ + 8;
+-   end;
+-
++begin end;
+ 
+ Procedure SB_SetDMAChannel(DMA : byte);
+-{ Sets the internal DMA channel variable to the card's DMA channel.         }
+-   Begin
+-      DMAChannel := DMA;
+-   end;
+-
++begin end;
+ 
+ Procedure SB_Speaker(Toggle : byte);
+-{ Toggles the DAC->speaker connection. Toggle=0 sets speaker off, any       }
+-{ other value turns it on.                                                  }
+-
+-{ Procedure :                                                               }
+-{     1. Standard check is made to see if the Sound Blaster is ready for    }
+-{        input - read DSP Write Buffer status port (2xCh) until MSB (bit 7) }
+-{        is 0. (Notice port 2xCh has different functions when written to    }
+-{        and when read.)                                                    }
+-{     2. Send the speaker status byte to the DSP Write Data or Command port }
+-{        (2xCh). D1h=speaker connected (on), D3h=speaker disconnected (off) }
+-
+-   Begin
+-      { Loop until MSB of port 2xCh is 0. }
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      If (Toggle = 0)
+-         then
+-            OutPortB(WritePort, $D3  { off })else
+-            OutPortB(WritePort, $D1); { on }
+-   end;
+-
+-
+-
+-{ ------ Direct port transfer procedures ---------------------------------- }
++begin if Toggle = 0 then AudioStop; end;
+ 
+ Procedure SB_SampleByte(Var InByte : byte);
+-{ Samples a single byte from the microphone input and returns it to InByte. }
+-{ *Note: The Sound Blaster speaker must be turned OFF for any data to be    }
+-{        sampled.                                                           }
+-
+-{ Procedure to sample a byte of data :                                                              }
+-{     1. Standard poll to see if the Blaster is ready to receive data -     }
+-{        read the Write Buffer Status port (2xCh) until the MSB is 0.       }
+-{     2. Send 20h ("Read" command) to DSP Write Command port (2xCh).        }
+-{     3. Read the DSP Data Available port (2xEh) until MSB (bit 7) is set.  }
+-{        *Note how this differs from the standard SB ready polling.         }
+-{     4. The sampled byte is then ready. Read it from the DSP Read Data     }
+-{        port (2xAh).                                                       }
+-
+-   Begin
+-      { Loop until SB ready to receive data. }
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      OutPortB(WritePort, $20);          { Send 20h to port 2xCh.             }
+-
+-      { Loop until bit 7 of port 2xEh is set. }
+-      Repeat
+-      Until ((InPortB(DataPort) AND $80) > 0);
+-
+-      InByte := InPortB(ReadPort);        { Read data byte from port 2xAh.     }
+-   end;
+-
++begin InByte := 128; end;
+ 
+ Procedure SB_PlayByte(OutByte : byte);
+-{ Sends OutByte through the Sound Blaster DAC.                              }
+-{ *Note: The sound blaster speaker must be turned ON for any sound to be    }
+-{        heard - this is done through the SB_Speaker procedure.             }
+-
+-{ Procedure to output a byte of data :                                      }
+-{     1. Standard poll to see if the Blaster is ready to receive data -     }
+-{        read the Write Buffer Status port (2xCh) until the MSB is 0.       }
+-{     2. Write 10h ("Write" command) to DSP Write Command port (2xCh).      }
+-{     3. Poll again, same as in step 1, to wait to send data.               }
+-{     4. Send the data byte to the DSP Write Data port (2xCh).              }
+-
+-   Begin
+-      { Loop until SB ready to receive data. }
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      OutPortB(WritePort, $10);          { Send 10h to port 2xCh.             }
+-
+-      { Loop until SB ready to receive data. }
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      OutPortB(WritePort, OutByte);      { Send data byte to port 2xCh.       }
+-   end;
+-
+-
+-
+-{ ------ DMA transfer procedures ------------------------------------------ }
++begin end;
+ 
+ Procedure SB_MakeDMABuffer(Var Buffer : pointer; Size : word);
+-{ Creates a buffer of Size paragraphs which does not cross a page boundary  }
+-{ and assigns Buffer to the start. If the required amount of memory is not  }
+-{ available, Buffer is assigned nil.                                        }
+-{ This uses MemAllocSeg instead of MemAlloc to make calculations simpler,   }
+-{ sacrificing a possible 15 bytes.                                          }
+-
+-{ Theory: The DMA controller cannot transfer over memory page boundaries;   }
+-{ ie. It is limited to 0000:0000 - 0000:FFFF (page 0),1000:0000 - 1000:FFFF }
+-{ (page 1), etc. To avoid unnecessary hardship in the transfer routines,    }
+-{ the DMA buffer should be in a single page. This procedure finds the most  }
+-{ efficient location of that buffer.                                        }
+-{  (* DMAPORTS.TXT states DMA pages are 128k rather than 64k; I disagree.)  }
+-{                                                                           }
+-{ *Warning: The pointer returned is not static. If used in memory moves,    }
+-{           for example, segment and offset may be altered and it cannot be }
+-{           used properly. It might be a good idea to do something like:    }
+-{                 SB_MakeDMABuffer(Buff,$800);                              }
+-{                 BuffSeg := Seg(Buff);                                     }
+-{                 BuffOfs := Ofs(Buff);                                     }
+-{  Before using:  Buff := Ptr(BuffSeg,BuffOfs);                             }
+-
+-   Var
+-      BeginSeg, EndSeg : word;
+-      ExtraMem : word;
+-      BufferExt : pointer;
+-
+-   Begin
+-      { Allocate required memory. (Size paragraphs=Size*10h bytes) }
+-      Buffer := MemAllocSeg(Size*$10);
+-
+-      { Don't continue if MemAlloc was unable to allocate the memory. }
+-      If Not(Buffer = nil)
+-         then
+-            Begin
+-               { Find the beginning and ending segments and offsets. }
+-               BeginSeg := Seg(Buffer^);
+-               EndSeg := BeginSeg + Size;
+-
+-               { Now - two possibilities: }
+-               {   1. The allocated memory lies entirely in the same page.  }
+-               {   2. The allocated memory crossed a page boundary.         }
+-               If ((BeginSeg AND $1000) = (EndSeg AND $1000))
+-                  then  { Same page - no need to do anything more. }
+-                  else  { Different pages - attempt to fix. }
+-                     Begin
+-                        { Try to fix as follows:                            }
+-                        {   1. Find out how much of the buffer lies in the  }
+-                        {      first page.                                  }
+-                        {   2. Allocate that much memory at the end of the  }
+-                        {      buffer.                                      }
+-                        {   3. It's possible that it was not allocated      }
+-                        {      immediately after - admit defeat.            }
+-                        {   4. If immediately after, assign the buffer to   }
+-                        {      start of the second page.                    }
+-                        ExtraMem := ((EndSeg AND $F000) - BeginSeg);
+-                        BufferExt := MemAllocSeg(ExtraMem*$10);
+-                        If (Seg(BufferExt^) = EndSeg)
+-                           then  { Immediately after. }
+-                              Begin
+-                                 { A note about the next line - it frees   }
+-                                 { the unused memory in the first page.    }
+-                                 { This leaves a "hole" in memory and      }
+-                                 { subsequent calls may fail to allocate   }
+-                                 { a contiguous buffer because added       }
+-                                 { memory, if small enough, will fit in    }
+-                                 { the "hole". With very small or very     }
+-                                 { large buffers, it can be used (maximum  }
+-                                 { wasted memory is < 64K - not critical.) }
+-
+-                                 { FreeMem(Buffer,ExtraMem*$10);  }
+-                                 Buffer := Ptr((EndSeg AND $F000),0);
+-                              end
+-                           else  { Somewhere else - return nil. }
+-                              Buffer := nil;
+-                              { This really doesn't happen very often. If   }
+-                              { desired, this portion could contain a       }
+-                              { complex routine to find another contiguous  }
+-                              { part of memory - too much trouble, I say.   }
+-                              { Better to just use smaller buffers, or just }
+-                              { avoid disposing of memory until the end     }
+-                              { (to eliminate small "holes").               }
+-                     end;
+-            end;
+-   end;
+-
++begin getmem(Buffer, longint(Size) * 16); end;
+ 
+ Procedure SB_FreeDMABuffer(Buffer : pointer; Size : word);
+-{ Releases Size paragraphs of memory referenced by Buffer.                  }
+-{ Make sure the value of Size is the exact amount used for SB_MakeDMABuffer.}
+-
+-{ Theory: Very simple. Use FreeMem to release the required amount of memory.}
+-{ (Size is in paragraphs, so adjust to a byte value in FreeMem.)            }
+-
+-   Begin
+-      { Deallocate memory. (Size paragraphs=Size*10h bytes.) }
+-      FreeMem(Buffer,Size*$10);
+-      Buffer := nil;
+-   end;
+-
+-
+-Procedure SB_InitDMA(Toggle : byte; Buffer : pointer; DataLength,offsetti:word);
+-{ Initializes the DMA controller for a transfer.                            }
+-{ Toggle=0 is record, else Toggle is play.                                  }
+-{ This procedure is not public and is called internally by SB_PlayDMA and   }
+-{ SB_SampleDMA.                                                             }
+-{ Refer to included file DMAPORTS.TXT for some details on initializing the  }
+-{ DMA ports.                                                                }
+-
+-   Var
+-      DMAPage : word;
+-      DMAOfs : longint;
+-
+-   Begin
+-      { Calculate what DMA page the buffer lies in. 1000:0000-1000:FFFF is  }
+-      { page 1, etc.                                                        }
+-      DMAPage := word ((Ofs(Buffer^)+offsetti) SHR 4);
+-      DMAPage := Seg(Buffer^) + DMAPage;
+-      DMAPage := word (Hi(DMAPage) SHR 4);
+-
+-      { Calculate the offset within the DMA page.                           }
+-      DMAOfs := (Seg(Buffer^) AND $0FFF) SHL 4;
+-      DMAOfs := DMAOfs + Ofs(Buffer^)+offsetti;
+-      DMAOfs := DMAOfs mod $10000;
+-
+-      OutPortB($0A, DMAChannel+4);          { Mask out DMA channel.           }
+-      OutPortB($0C, 0);                     { Clear byte pointer.             }
+-      If (Toggle = 0)
+-         then                             { Write function:                 }
+-            OutPortB($0B, $44+DMAChannel   { Record.                         })else
+-            OutPortB($0B, $48+DMAChannel);  { Play.                           }
+-
+-      { Send low, then high byte of page offset. }
+-      OutPortB((DMAChannel SHL 1), byte (DMAOfs AND $00FF));
+-      OutPortB((DMAChannel SHL 1), byte (DMAOfs SHR 8));
+-
+-      { Write DMA page. }
+-      Case DMAChannel of
+-         0 : OutPortB($87, byte (DMAPage));
+-         1 : OutPortB($83, byte (DMAPage));
+-         2 : OutPortB($81, byte (DMAPage));
+-         3 : OutPortB($82, byte (DMAPage));
+-      end;
+-
+-      { Write the length-1 in low, high byte order. }
+-      OutPortB((DMAChannel SHL 1)+1, Lo(DataLength - 1));
+-      OutPortB((DMAChannel SHL 1)+1, Hi(DataLength - 1));
+-
+-      OutPortB($0A, DMAChannel);            { Enable DMA channel.             }
+-   end;
+-
+-
+-Procedure SB_InitDSPDMA(Toggle : byte; Rate : integer; DataLength : word);
+-{ Initializes the Sound Blaster for a DMA transfer. Sampling or playback    }
+-{ starts immediately after this procedure.                                  }
+-{ Toggle=0 is record, otherwise play.                                       }
+-
+-   Begin
+-      { All these Repeat-Until loops do a standard check to wait until the  }
+-      { Blaster is ready to receive a byte.                                 }
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      { Set the time constant. }
+-      OutPortB(WritePort, $40);
+-
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      { Write time constant = 256 - (1000000 / SamplingRate) }
+-      OutPortB(WritePort, byte (Trunc(256 - (1000000 / Rate))));
+-
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      If (Toggle = 0)               { Set card function:                    }
+-         then
+-            OutPortB(WritePort, $24  { Record.                               })else
+-            OutPortB(WritePort, $14); { Play.                                 }
+-
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      { Low byte of length-1. }
+-      OutPortB(WritePort, Lo(DataLength - 1));
+-
+-      Repeat
+-      Until ((InPortB(WritePort) AND $80) = 0);
+-
+-      { High byte of length-1. }
+-      OutPortB(WritePort, Hi(DataLength - 1));
+-
+-      { Sound Blaster DMA function starts now. When finished transfer, an   }
+-      { interrupt occurs.                                                   }
+-   end;
+-
+-
+-{$F+}
+-Procedure SB_IntHandler; { PORT: era un manejador de interrupci¢n }
+-{ Quick & dirty interrupt handler. When the DMA transfer completes, this    }
+-{ routine acknowledges the interrupt and sets the SB_DMAComplete flag.      }
+-
+-{ The interrupt handler must:                                               }
+-{     1. Preserve machine status (done automatically in Pascal).            }
+-{     2. Acknowledge the interrupt by reading from port 2xEh.               }
+-{     3. Carry out desired function (a flag is set in this example).        }
+-{     4. Reset interrupt controller (send 20h to port 20h).                 }
+-{     5. Restore machine status (again, done automatically by Pascal).      }
+-{     6. Terminated by an "IRET" instruction (handled by Pascal).           }
+-
+-   Var
+-      InByte : byte;
+-
+-   Begin
+-
+-      inc(spos,blocksize);
+-      if(spos>=ssize) then begin   {Let's see if it is }
+-                                   {going to break the boundaries}
+-      SB_DMAComplete := TRUE;          { Set a flag to indicate DMA done.   }
+-{     sb_stopdma;}
+-      end
+-      else begin
+-      blocksize:=ssize-spos;
+-
+-{      WriteDSP(CmdHaltDMA);}
+-      SB_PlayDMA(musaptr,freqi,blocksize,spos);
+-      end;
+-
+-      { Clear interrupt flag. Sometimes not necessary; take no chances.     }
+-      Inline($FA);  { "cli" }
+-
+-{      mem[$a000:2]:=random(256);}
+-      InByte := InPortB(DataPort);        { Acknowledge interrupt (from 2xEh). }
+-      OutPortB($20, $20);                { Reset interrupt controller.        }
+-      Inline($FB);  { "sti" }
+-
+-{      sb_stopdma;}
+-   end;
+-{$F-}
++begin end;
+ 
+ Procedure SB_SetIntHandler;
+-{ Replaces the interrupt corresponding to the Sound Blaster IRQ.            }
+-
+-   Begin
+-      GetIntVec(SB_Int,OldIntHandler);       { Save old handler.            }
+-      SetIntVec(SB_Int,@SB_IntHandler);      { Replace with custom handler. }
+-      SB_DMAComplete := FALSE;
+-   end;
+-
++begin end;
+ 
+ Procedure SB_ResetIntHandler;
+-{ Sets the Sound Blaster interrupt back to its previous handler.            }
+-
+-   Begin
+-      SetIntVec(SB_Int,OldIntHandler);
+-   end;
+-
++begin end;
+ 
+ Procedure SB_PlayDMA(Buffer : pointer; Rate : word; Length,offsetti:word);
+-{ Output a buffer of data (of given Length) to the Sound Blaster using DMA  }
+-{ at Rate (in Hz).                                                          }
+-
+-   Begin
+-
+-{      mem[$a000:0]:=random(256);}
+-      { Enable Sound Blaster IRQ on interrupt controller. }
+-      OutPortB($21, Port[$21] AND Not(1 SHL (SB_Int - 8)));
+-
+-      { Initialize the DMA controller. }
+-      SB_InitDMA(1,Buffer,Length,offsetti);
+-
+-      { Initialize Blaster for DMA transfer. }
+-      SB_InitDSPDMA(1,Rate,Length);
+-
+-      { Reset flag. }
+-      SB_DMAComplete := FALSE;
+-   end;
+-
++begin
++  AudioPlay(Buffer, Length, Rate);
++  SB_DMAComplete := true;
++end;
+ 
+ Procedure SB_SampleDMA(Buffer : pointer; Rate : word; Length : word);
+-{ Read in a buffer of data (of given Length) from the Sound Blaster using   }
+-{ DMA at Rate (in Hz).                                                      }
+-{ ************** This procedure doesn't seem to work. Sorry. ************** }
+-{ The technique is probably wrong; nothing I can do about that.             }
+-
+-   Begin
+-      { Enable Sound Blaster IRQ on interrupt controller. }
+-      OutPortB($21, Port[$21] AND Not(1 SHL (SB_Int - 8)));
+-
+-      { Initialize the DMA controller. }
+-      SB_InitDMA(0,Buffer,Length,0);
+-
+-      { Initialize Blaster for DMA transfer. }
+-      SB_InitDSPDMA(0,Rate,Length);
+-
+-      { Reset flag. }
+-      SB_DMAComplete := FALSE;
+-   end;
+-
++begin end;
+ 
+ Procedure SB_StopDMA;
+-{ Stops the DMA transfer immediately.                                       }
+-   Begin
+-      OutPortB($0A, 4 + DMAChannel);
+-      OutPortB($0C, 0);
+-      OutPortB($0A, 0);
+-   end;
++begin AudioStop; end;
+ 
+-{ PORT: ensamblador reescrito en compat/asmtools.pas: $L RADPLAY.OBJ }
+-procedure initplayer(musicseg:word);external;
+-procedure endplayer;external;
+-procedure playmusic;external;
++procedure initplayer(musicseg:word);
++begin end;
++
++procedure endplayer;
++begin end;
++
++procedure playmusic;
++begin end;
+ 
+ procedure freesound;
+ begin
+-if(ver<>0)then begin
+-   SB_DSPReset(Base);
+-   SB_Speaker(0);
+-   SB_ResetIntHandler;
+-end;end;
++  if (ver <> 0) then AudioDone;
++end;
+ 
+ procedure initsound;
+ begin
+-if(ver<>0)then begin
+-played:=0;
+-   { Assign defaults. }
+-   SB_DMAComplete := FALSE;
+-   ReadPort := $22A;
+-   WritePort := $22C;
+-   DataPort := $22E;
+-   SB_Int := 5;
+-   DMAChannel := 1;
+-
+-   SB_SetIRQ(irq);
+-   SB_SetDMAChannel(dma);
+-   { Reset DSP (only necessary if not autodetected). }
+-   SB_DSPReset(base);
+-   { Set speaker on for output. }
+-   SB_Speaker(1);
+-   { Since using DMA, set the interrupt handler. }
+-   SB_SetIntHandler;
+-
+-   ResetPort := Base + $6;
+-   ReadPort  := Base + $A;
+-   WritePort := Base + $C;
+-   PollPort  := Base + $E;
+-
+-end;end;
++  if (ver <> 0) then
++    if not AudioInit then ver := 0;
++end;
+ 
+ procedure play(f:string;freq:word);
+-var filsze:word;fi:file;
++var filsze:longint;fi:file;buf:pointer;
+ begin
+-if(ver<>0)and(sounds=true)then begin
+-played:=1;
+-assign(fi,'sounds\'+f);reset(fi,1);filsze:=filesize(fi);close(fi);
+-reset(fi,filsze);blockread(fi,MemB(musaseg,0)^,1);close(fi);
++  if (ver<>0) and (sounds=true) then
++  begin
++    assign(fi,'sounds\'+f);
++    {$I-} reset(fi,1); {$I+}
++    { la unidad declara una variable llamada "exit": no se puede usar Exit }
++    if ioresult = 0 then
++    begin
++      filsze:=filesize(fi);
++      system.getmem(buf, filsze);
++      blockread(fi,buf^,filsze);
++      close(fi);
++      { el original reproducia el archivo menos su ultimo byte y descartaba 10 }
++      AudioPlay(buf, filsze-11, freq);
++      system.freemem(buf);
++    end;
++  end;
++end;
+ 
+-ssize:=filsze-1;
+-
+-linear:=seg(musaptr^)*16+ofs(musaptr^);
+-startp:=linear div 65535;
+-blocksize:=(startp+1)*65535-linear;
+-maxb:=blocksize;
+-if(ssize<blocksize) then blocksize:=ssize;
+-spos:=0;
+-freqi:=freq;
+-
+-played:=0;
+-
+-WriteDSP(CmdHaltDMA);
+-SB_PlayDMA(musaptr,freqi,blocksize-10,8);
+-
+-end;end;
+-
+-{Begin
+-    Assign defaults.
+-   SB_DMAComplete := FALSE;
+-   ReadPort := $22A;
+-   WritePort := $22C;
+-   DataPort := $22E;
+-   SB_Int := 5;
+-   DMAChannel := 1;}
+ end.
+-
+diff --git c/varunit.pas i/varunit.pas
+index 7d96375..45bc9e6 100644
+--- c/varunit.pas
++++ i/varunit.pas
+@@ -190,9 +190,9 @@ procedure fontxy(x,y,stseg,stofs,fontseg,toseg,col,bcol,len:word);
+ procedure fontxyt(x,y,stseg,stofs,fontseg,toseg,col,len:word);
+ procedure sfontxy(x,y,stseg,stofs,fontseg,toseg,col,bcol,len:word);
+ procedure sfontxyt(x,y,stseg,stofs,fontseg,toseg,col,len:word);
+-procedure routestart(seg1,seg2,x,y,lx1,ly1,maxdist:word);
++function routestart(seg1,seg2,x,y,lx1,ly1,maxdist:word):word;
+ 
+-procedure line_of_sight(x1,y1,x2,y2:word);  { Very optimized }
++function line_of_sight(x1,y1,x2,y2:word):byte;  { Very optimized }
+ function hfactor(grp,man:byte):real;
+ procedure readwep(w1:word);
+ procedure wait(t:longint);
+@@ -268,7 +268,7 @@ procedure sfontxy(x,y,stseg,stofs,fontseg,toseg,col,bcol,len:word);external name
+ procedure sfontxyt(x,y,stseg,stofs,fontseg,toseg,col,len:word);external name 'PT2_SFONTXYT';
+ 
+ { PORT: ensamblador reescrito en compat/asmtools.pas: $L ROUTE.OBJ }
+-procedure routestart(seg1,seg2,x,y,lx1,ly1,maxdist:word);external name 'PT2_ROUTESTART';
++function routestart(seg1,seg2,x,y,lx1,ly1,maxdist:word):word;external name 'PT2_ROUTESTART';
+ 
+ function rank:string;
+ var ranks:string;
+@@ -315,177 +315,57 @@ wait(5);
+ end;
+ 
+ procedure blittrp(sseg,dseg,sx,sy,dex,dey,width,height:word);
+-assembler;    { No clipping, TRANSPARENT }
+-asm
+-mov  es,dseg
+-mov  di,dey
+-mov  ax,di
+-shl  di,8
+-shl  ax,6
+-add  di,ax
+-add  di,dex     { di = destination offset }
+-
+-mov  si,sy
+-mov  ax,si
+-shl  si,8
+-shl  ax,6
+-add  si,ax
+-add  si,sx     { si = source offset }
+-push ds
+-mov  ds,sseg
+-push bp
+-
+-mov  bx,width
+-mov  dx,height
+-mov  bp,320
+-sub  bp,bx
+-
+-@row1:
+-mov  cx,bx
+-@beg1:
+-lodsb
+-or   al,al
+-je   @next1
+-stosb
+-dec  cx
+-jnz  @beg1
+-jmp  @ok1
+-
+-@next1:
+-inc  di
+-dec  cx
+-jnz  @beg1
+-
+-@ok1:
+-add  si,bp
+-add  di,bp
+-dec  dx
+-jnz  @row1
+-
+-pop  bp
+-pop  ds
++{ PORT: traduccion a Pascal del bloque asm original (copia sin recorte y con
++  el color 0 transparente). }
++var si,di,bp,cx,dx:word;al:byte;
++begin
++di:=dey*320+dex;
++si:=sy*320+sx;
++bp:=320-width;
++dx:=height;
++repeat
++  cx:=width;
++  repeat
++    al:=MemB(sseg,si)^;inc(si);
++    if al<>0 then MemB(dseg,di)^:=al;
++    inc(di);dec(cx);
++  until cx=0;
++  inc(si,bp);inc(di,bp);dec(dx);
++until dx=0;
+ end;
+ 
+-procedure line_of_sight(x1,y1,x2,y2:word);
+-assembler;
+-var start,ddx,ddy,sx,sy:word;              { locals }
+-asm
+-    { losseg,losofs,entseg,entofs }
+-
+-    mov  ax,[y1]
+-    mov  es,losseg
+-    mov  di,[x1]
+-
+-    cmp  ax,[y2]
+-    jne  @ok_coords
+-    cmp  di,[x2]
+-    jne  @ok_coords
+-    mov  al,1
+-    jmp  @exit
+-
+-@ok_coords:
+-
+-    shl  di,7
+-    mov  si,entofs
+-    xor  bx,bx
+-    add  di,losofs
+-    push ds
+-    add  di,ax
+-    mov  ds,entseg    { locals should stay in codeseg... }
+-    sub  di,129
+-
+-    clc
+-    mov  ax,[x2]
+-    mov  dx,128
+-    sub  ax,[x1]
+-    jnc  @l1
+-    neg  ax
+-    mov  dx,-128 { 0ffffh }
+-@l1:
+-    mov  [ddx],ax
+-    mov  [sx],dx
+-    mov  ax,[y2]
+-    clc
+-    mov  dx,1    { width of map }
+-    sub  ax,[y1]
+-    jnc  @l2
+-    neg  ax
+-    mov  dx,-1   { -width of map }
+-@l2:
+-    mov  [start],di
+-
+-    mov  [ddy],ax
+-    mov  [sy],dx
+-    cmp  ax,[ddx]
+-    ja   @l5
+-    mov  cx,[ddx]
+-    mov  dx,[ddx]
+-{    inc  cl}
+-    shr  dx,1
+-
+-    { ok, let's check it }
+-@l3:
+-    mov  bl,[es:di]       { al=map[di] }
+-    mov  al,[ds:si+bx]    { al=enterable or not }
+-    or   al,al
+-    je   @done1
+-
+-@no1:
+-    clc
+-    add  di,[sx]
+-    sub  dx,[ddy]
+-    jnc  @l4
+-    add  di,[sy]
+-    add  dx,[ddx]
+-@l4:
+-    dec  cl
+-    jnz  @l3
+-    jmp  @l8
+-@l5:
+-    mov  cx,[ddy]
+-{    inc  cl}
+-    mov  dx,[ddy]
+-    shr  dx,1
+-
+-    { ok, let's check it }
+-@l6:
+-    mov  bl,[es:di]       { al=map[di] }
+-    mov  al,[ds:si+bx]    { al=enterable or not }
+-    or   al,al
+-    je   @done2
+-
+-@no2:
+-    clc
+-    add  di,[sy]
+-    sub  dx,[ddx]
+-    jnc  @l7
+-    add  di,[sx]
+-    add  dx,[ddy]
+-@l7:
+-    dec  cl
+-    jnz  @l6
+-@l8:
+-    mov  al,1
+-    pop  ds
+-    jmp  @exit
+-
+-@done1:
+-    { check if we'll have to fake the visibility }
+-    { CASE: The first block (should be seen) }
+-    cmp di,[start]
+-    je  @no1
+-
+-@done2:
+-    { check if we'll have to fake the visibility }
+-    { CASE: The first block (should be seen) }
+-    cmp di,[start]
+-    je  @no2
+-
+-    pop  ds
+-@exit:
+-
++function line_of_sight(x1,y1,x2,y2:word):byte;
++{ PORT: traduccion a Pascal del bloque asm original (linea de Bresenham sobre
++  map[] consultando la tabla firable[] por segmento:desplazamiento).
++  Devuelve 1 si hay linea de vision; el original lo dejaba en AL. }
++var start,ddx,ddy,sx,sy,di,dx,b:word;cl:byte;xmajor:boolean;
++label fin;   { (la unidad tiene una variable llamada "exit") }
++begin
++line_of_sight:=1;
++if(y1=y2)and(x1=x2)then goto fin;
++di:=word(x1 shl 7)+losofs+y1-129;
++if x2>=x1 then begin ddx:=x2-x1;sx:=128;end else begin ddx:=x1-x2;sx:=word(-128);end;
++if y2>=y1 then begin ddy:=y2-y1;sy:=1;end else begin ddy:=y1-y2;sy:=word(-1);end;
++start:=di;
++xmajor:=not(ddy>ddx);
++if xmajor then begin cl:=lo(ddx);dx:=ddx shr 1;end else begin cl:=lo(ddy);dx:=ddy shr 1;end;
++repeat
++  b:=MemB(losseg,di)^;
++  if(MemB(entseg,entofs+b)^=0)and(di<>start)then begin line_of_sight:=0;goto fin;end;
++  if xmajor then begin
++    inc(di,sx);
++    if dx<ddy then begin dx:=dx-ddy;inc(di,sy);inc(dx,ddx);end else dx:=dx-ddy;
++  end else begin
++    inc(di,sy);
++    if dx<ddx then begin dx:=dx-ddx;inc(di,sx);inc(dx,ddy);end else dx:=dx-ddx;
++  end;
++  dec(cl);
++until cl=0;
++fin:
+ end;
+ 
++
++
+ function hfactor(grp,man:byte):real;
+ var i,tm:byte;
+     tem:real;
+@@ -571,7 +451,9 @@ procedure cnt;begin cx:=plx[grp,pln]-4;cy:=ply[grp,pln]-3;end;
+ 
+ function filload(hak,s12:string):string;
+ 
++var dtabuf:array[0..12] of byte; { PORT: copia del nombre de la DTA }
+ const unregmaps=3;
++
+ const unregmap:array[1..unregmaps] of string[12]=
+ ('MC-CLUB.MAP ','SSTATION.MAP','VILLAGE.MAP ');
+ 
+@@ -579,10 +461,9 @@ procedure getfirst(name:string;arc:word);
+ begin
+ {$IFNDEF unregistered}
+ filseg:=seg(name);filofs:=ofs(name);inc(filofs,1);
+-asm push ds;mov al,0;mov ah,$2f;int $21;mov dtaofs,bx;mov dtaseg,es;pop ds;end;for i3:=34 to 41 do MemB(dtaseg,dtaofs+i3)^:=0;
+-asm push ds;stc;mov cx,arc;mov al,0;mov ah,$4e;mov dx,filofs;mov ds,filseg;int $21;pop ds;mov code,ax;end;
+-
+-if code=0 then move_custom(MemB(dtaseg,dtaofs+30)^,MemB(infoseg,1)^,12);
++{ PORT: INT 21h AH=4Eh (buscar primer archivo) }
++code:=DosFindFirst(name,@dtabuf);
++if code=0 then move_custom(dtabuf,MemB(infoseg,1)^,12);
+ {$ELSE}
+ { Let's fake those mapfiles }
+ move_custom(MemB(seg(unregmap[1][1]),ofs(unregmap[1][1]))^,MemB(infoseg,1)^,12);
+@@ -593,11 +474,9 @@ end;
+ procedure getnext;
+ begin
+ {$IFNDEF unregistered}
+-for i3:=34 to 41 do MemB(dtaseg,dtaofs+i3)^:=0;
+-asm mov al,0;mov ah,$2f;int $21;mov dtaofs,bx;mov dtaseg,es;push ds;stc;
+-mov al,0;mov ah,$4f;mov dx,filofs;mov ds,filseg;int $21;pop ds;mov code,ax;end;
+-
+-if code=0 then move_custom(MemB(dtaseg,dtaofs+30)^,MemB(infoseg,1+fils*12)^,12);
++{ PORT: INT 21h AH=4Fh (buscar siguiente archivo) }
++code:=DosFindNext(@dtabuf);
++if code=0 then move_custom(dtabuf,MemB(infoseg,1+fils*12)^,12);
+ {$ELSE}
+ { Let's fake those mapfiles }
+ move_custom(MemB(seg(unregmap[1+fils][1]),ofs(unregmap[1+fils][1]))^,MemB(infoseg,1+fils*12)^,12);
+@@ -729,10 +608,8 @@ if(px<>x2)or(py<>y2)then if firable[map[px,py]]=false then liosi:=false;until(px
+ asm mov vis1,al;end;
+ los(x2,y2,x1,y1,losseg,losofs,entseg,entofs);
+ asm mov vis2,al;end;}
+-line_of_sight(x1,y1,x2,y2);
+-asm mov vis1,al;end;
+-line_of_sight(x2,y2,x1,y1);
+-asm mov vis2,al;end;
++vis1:=line_of_sight(x1,y1,x2,y2);
++vis2:=line_of_sight(x2,y2,x1,y1);
+ if(vis1=1)and(vis2=1)then liosi:=true;
+ end;
+ 
+@@ -755,13 +632,9 @@ end;
+ }
+ 
+ {los(x1,y1,x2,y2,losseg,losofs,entseg,entofs);}
+-line_of_sight(x1,y1,x2,y2);
+-
+-asm
+-mov vis,al
+-end;
++vis:=line_of_sight(x1,y1,x2,y2);
+ {los(x2,y2,x1,y1,losseg,losofs,entseg,entofs);}
+-line_of_sight(x2,y2,x1,y1);
++vis1:=line_of_sight(x2,y2,x1,y1);
+ {asm
+ or  al,al
+ jne @sok
+@@ -774,9 +647,6 @@ mov vis,1
+ @end:
+ end;
+ }
+-asm
+-mov vis1,al
+-end;
+ if(vis=0)or(vis1=0)then vis:=0;
+ visiofsi:=vis;
+ end;
+@@ -969,17 +839,9 @@ fade(4);end;
+ end;
+ 
+ procedure fastpixel(xco,yco,segm:word;col:byte);
+-assembler;
+-asm
+-mov es,segm
+-mov di,yco
+-mov ax,di
+-shl di,8
+-shl ax,6
+-add di,ax
+-add di,xco
+-mov al,col
+-mov byte ptr [es:di],al
++{ PORT: asm original traducido a Pascal }
++begin
++MemB(segm,word(yco*320+xco))^:=col;
+ end;
+ 
+ procedure dell;
+@@ -1026,10 +888,7 @@ for wor:=1 to 100 do
+ begin
+ wipe($a000,ownseg,wo1,wo2+100,20);
+ 
+-asm
+-add wo1,320
+-add wo2,320
+-end;
++inc(wo1,320);inc(wo2,320);
+ end;
+ if (col=239)or(col=96) then play('wallhit.svs',12000);
+ if col=16 then play('hurt.svs',10000);
+@@ -1042,10 +901,7 @@ begin
+  for wor:=1 to 100 do
+  begin
+   wipe(ownseg,ownseg,wo1+100,wo2,20);
+-  asm
+-  add wo1,320
+-  add wo2,320
+-  end;
++  inc(wo1,320);inc(wo2,320);
+  end;
+ 
+  for lo:=1 to 30 do begin
+@@ -1066,10 +922,7 @@ begin
+  for wor:=1 to 100 do
+  begin
+   wipe(ownseg,$a000,wo1,wo2,20);
+-  asm
+-  add wo1,320
+-  add wo2,320
+-  end;
++  inc(wo1,320);inc(wo2,320);
+  end;
+  if wh mod delay=0 then wait(1);
+ end;
+@@ -1079,10 +932,7 @@ end;
+  for wor:=1 to 100 do
+  begin
+   wipe(ownseg,$a000,wo1+100,wo2,20);
+-  asm
+-  add wo1,320
+-  add wo2,320
+-  end;
++  inc(wo1,320);inc(wo2,320);
+  end;
+ end;
+ 
+@@ -1331,72 +1181,27 @@ for ia:=-24 to -17 do begin MemB(ownseg,14+c2+ia*290-(ia+24)*2)^:=icol;MemB(owns
+ MemB(ownseg,16+c2+ia*290+(ia+24)*2)^:=icol;MemB(ownseg,17+c2+ia*290+(ia+24)*2)^:=icol;end;
+ end;
+ 
+-procedure depput(toseg,cord,infoseg:word;col:byte);assembler;
+-asm push ds;mov cl,col;mov es,toseg;mov di,cord;xor dx,dx;xor si,si;mov ds,infoseg;
+-@mainloop: mov ax,[ds:si];add di,ax;add si,2;mov [es:di],cl;
+-inc dx;cmp dx,224;jb @mainloop;pop ds;end;
++procedure depput(toseg,cord,infoseg:word;col:byte);
++{ PORT: asm original traducido a Pascal: 224 saltos leidos de infoseg }
++var di,si,dx:word;
++begin
++di:=cord;si:=0;
++for dx:=1 to 224 do begin inc(di,MemW(infoseg,si)^);inc(si,2);MemB(toseg,di)^:=col;end;
++end;
+ 
+ 
+ procedure castshadow(cord:word);
++{ PORT: el asm original restaba $0202 (dos pixeles a la vez, con prestamo
++  entre ellos) a 48 palabras alrededor de cord, en 6 filas de 290 bytes }
++const rows:array[0..5] of integer=(0,290,580,870,1160,1450);
++      x0:array[0..5] of integer=(-2,-4,-6,-6,-4,-2);
++      x1:array[0..5] of integer=(8,10,12,12,10,8);
++var r,x:integer;o:word;
+ begin
+ if(depment=0)then begin
+-asm
+-mov es,ownseg
+-mov di,cord
+-mov ax,0202h
+-sub [es:di-2],ax
+-sub [es:di],ax
+-sub [es:di+2],ax
+-sub [es:di+4],ax
+-sub [es:di+6],ax
+-sub [es:di+8],ax
+-
+-sub [es:di-4+290],ax
+-sub [es:di-2+290],ax
+-sub [es:di+290],ax
+-sub [es:di+2+290],ax
+-sub [es:di+4+290],ax
+-sub [es:di+6+290],ax
+-sub [es:di+8+290],ax
+-sub [es:di+10+290],ax
+-
+-sub [es:di-6+580],ax
+-sub [es:di-4+580],ax
+-sub [es:di-2+580],ax
+-sub [es:di+580],ax
+-sub [es:di+2+580],ax
+-sub [es:di+4+580],ax
+-sub [es:di+6+580],ax
+-sub [es:di+8+580],ax
+-sub [es:di+10+580],ax
+-sub [es:di+12+580],ax
+-
+-sub [es:di-6+870],ax
+-sub [es:di-4+870],ax
+-sub [es:di-2+870],ax
+-sub [es:di+870],ax
+-sub [es:di+2+870],ax
+-sub [es:di+4+870],ax
+-sub [es:di+6+870],ax
+-sub [es:di+8+870],ax
+-sub [es:di+10+870],ax
+-sub [es:di+12+870],ax
+-
+-sub [es:di-4+1160],ax
+-sub [es:di-2+1160],ax
+-sub [es:di+1160],ax
+-sub [es:di+2+1160],ax
+-sub [es:di+4+1160],ax
+-sub [es:di+6+1160],ax
+-sub [es:di+8+1160],ax
+-sub [es:di+10+1160],ax
+-
+-sub [es:di-2+1450],ax
+-sub [es:di+1450],ax
+-sub [es:di+2+1450],ax
+-sub [es:di+4+1450],ax
+-sub [es:di+6+1450],ax
+-sub [es:di+8+1450],ax
++for r:=0 to 5 do begin
++x:=x0[r];
++while x<=x1[r] do begin o:=word(cord+rows[r]+x);MemW(ownseg,o)^:=word(MemW(ownseg,o)^-$0202);inc(x,2);end;
+ end;
+ end;
+ end;
+@@ -1722,25 +1527,8 @@ MemB(ownseg,del+2157)^:=co;MemB(ownseg,del+2158)^:=co;MemB(ownseg,del+2159)^:=co
+ MemB(ownseg,del+2160)^:=co;MemB(ownseg,del+2448)^:=co;MemB(ownseg,del+2449)^:=co;end;
+ 
+ if scree=false then
+-asm
+-push ds
+-mov  ax,0a000h
+-xor  di,di
+-mov  es,ax
+-mov  si,8137
+-mov  ds,ownseg
+-mov  bx,128
+-cld
+-@inloop:
+-mov  cx,64
+-db   66h
+-rep  movsw
+-add  si,290-256
+-add  di,320-256
+-dec  bx
+-jnz  @inloop
+-pop  ds
+-end;
++{ PORT: asm original: copia 128 filas de 256 bytes de ownseg:8137 (ancho 290) a la VGA }
++for i:=0 to 127 do move(MemB(ownseg,8137+i*290)^,MemB($a000,i*320)^,256);
+ 
+ scree:=false;
+ if(depment=0)and(visimode=false)then manlight(0);
+@@ -1757,10 +1545,7 @@ begin
+    for xt1:=xt-4 to xt+4 do
+         begin
+         {los(xt,yt,xt1,yt1,losseg,losofs,entseg,entofs);}
+-        line_of_sight(xt,yt,xt1,yt1);
+-        asm
+-        mov lio,al
+-        end;
++        lio:=line_of_sight(xt,yt,xt1,yt1);
+         if lio=1 then
+         dec(lightmap[xt1,yt1],preclights[1,xt-xt1,yt-yt1]);
+        end;
+@@ -1771,10 +1556,7 @@ begin
+    for xt1:=xt-4 to xt+4 do
+         begin
+         {los(xt,yt,xt1,yt1,losseg,losofs,entseg,entofs);}
+-        line_of_sight(xt,yt,xt1,yt1);
+-        asm
+-        mov lio,al
+-        end;
++        lio:=line_of_sight(xt,yt,xt1,yt1);
+         if lio=1 then
+         inc(lightmap[xt1,yt1],preclights[1,xt-xt1,yt-yt1]);
+        end;
+@@ -1805,10 +1587,7 @@ if (lightst[i]<>0)then
+    for xt1:=xt-(1+tlt*3) to xt+(1+tlt*3) do
+         begin
+         {los(xt,yt,xt1,yt1,losseg,losofs,entseg,entofs);}
+-        line_of_sight(xt,yt,xt1,yt1);
+-        asm
+-        mov lio,al
+-        end;
++        lio:=line_of_sight(xt,yt,xt1,yt1);
+         if lio=1 then
+         inc(lightmap[xt1,yt1],preclights[tlt,xt-xt1,yt-yt1]);
+        end;
+@@ -1827,10 +1606,7 @@ if (itemt[wo]>=251)and(itema[wo]>0)then
+    for xt1:=xt-(1+tlt*3) to xt+(1+tlt*3) do
+         begin
+         {los(xt,yt,xt1,yt1,losseg,losofs,entseg,entofs);}
+-        line_of_sight(xt,yt,xt1,yt1);
+-        asm
+-        mov lio,al
+-        end;
++        lio:=line_of_sight(xt,yt,xt1,yt1);
+         if lio=1 then
+         inc(lightmap[xt1,yt1],preclights[tlt,xt-xt1,yt-yt1]);
+        end;
+@@ -2222,10 +1998,7 @@ exran:=sqrt(sqr(x-xlo)+sqr(y-ylo));
+ losby:=0;if(exran>val)and(exran<=val+0.5)then
+ begin
+  {los(x,y,xlo,ylo,losseg,losofs,entseg,entofs);}
+- line_of_sight(x,y,xlo,ylo);
+- asm
+- mov losby,al
+- end;
++ losby:=line_of_sight(x,y,xlo,ylo);
+ {liofsi(x,y,xlo,ylo);}
+ end;
+ if(losby=1)or(exran=0)and(val=0.5)then begin
