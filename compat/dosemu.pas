@@ -115,7 +115,9 @@ var
 
 function LinPtr(s, o: Word): PByte; inline;
 begin
-  if s >= HOSTSEG_BASE then
+  { $C000-$EFFF: variables de Pascal; $F000 en adelante sigue siendo la
+    memoria emulada (ROM de la BIOS, por ejemplo la fuente en F000:FA6E) }
+  if (s >= HOSTSEG_BASE) and (s < HOSTSEG_BASE + HOSTSEG_COUNT) then
     Result := HostBase[s - HOSTSEG_BASE] + o
   else
     Result := RealMem + (LongWord(s) shl 4 + o);

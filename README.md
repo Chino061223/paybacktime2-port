@@ -184,23 +184,23 @@ reescritura, así que hicimos un script que lo mide:
 | itemed.pas | 364 | 327 (89.8%) | 37 | 0 |
 | mapedit.pas | 1048 | 779 (74.3%) | 124 | 149 |
 | pbtunit.pas | 1732 | 1646 (95.0%) | 77 | 9 |
-| pt2.pas | 486 | 399 (82.1%) | 70 | 17 |
+| pt2.pas | 486 | 394 (81.1%) | 70 | 17 |
 | sbunit.pas | 729 | 162 (22.2%) | 53 | 562 |
 | setup.pas | 49 | 42 (85.7%) | 7 | 0 |
 | varunit.pas | 2465 | 1969 (79.9%) | 183 | 318 |
 | weaponed.pas | 410 | 372 (90.7%) | 38 | 0 |
-| **Total** | **12219** | **10188 (83.4%)** | **991** | **1099** |
+| **Total** | **12219** | **10183 (83.3%)** | **991** | **1099** |
 
-El 83.4% del código original se compila sin ningún cambio. El archivo más
+El 83.3% del código original se compila sin ningún cambio. El archivo más
 modificado es `sbunit.pas`: era el controlador de la Sound Blaster, programado
 casi todo en código máquina, y lo reemplacé por audio de SDL2. La capa de
-compatibilidad suma 2012 líneas nuevas.
+compatibilidad suma 2014 líneas nuevas.
 
 ## Estado actual
 
 | Programa | Original | Port | Estado |
 |---|---|---|---|
-| Menú principal | `PT2.EXE` | `paybacktime2` | Funciona |
+| Menú principal | `PT2.EXE` | `paybacktime2` | Funciona; en *Project Credits* agregamos una pantalla con los créditos del port |
 | Batalla | `GAMEDATA\GAME1.DAT` | `pt2-3dgame` | Funciona, incluida la IA de la CPU |
 | Cuartel general | `GAMEDATA\GAME2.DAT` | `pt2-grouped` | Funciona |
 | Editor de armas | `GAMEDATA\GAME3.DAT` | `pt2-weaponed` | Funciona |

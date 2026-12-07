@@ -69,7 +69,7 @@ aparece el menú. Se navega con **↑ ↓** y se entra con **Enter**:
 | **Weaponry Tomorrow Ltd.** | editor de armas: cambia las estadísticas de las armas del juego |
 | **Sunset Medi & Armor Co.** | editor de objetos y armaduras |
 | **MDC-Construction Inc.** | editor de mapas |
-| **Project Credits** | créditos del juego original |
+| **Project Credits** | créditos del juego original y, al presionar una tecla, los créditos de este port |
 
 **Esc** sale del juego. Para jugar solo se necesitan **Headquarters** y
 **PaybackTime**; las otras tres opciones son editores que los autores dejaron

@@ -52,6 +52,7 @@ Editar a mano 1500 líneas sería difícil de revisar y de reproducir. Por eso:
 | El menú principal usa otro modo de video | modo 12h (640x480, 16 colores, **4 planos**) en lugar del 13h | emulación del modo planar con la máscara de planos (3C4h/2) y la paleta de atributos |
 | El cuartel general se cerraba al abrirlo desde el menú | el hijo heredaba las teclas simuladas del padre | `Exec` con `TProcess` y un entorno propio (`PT2_KEYS_HIJO`) |
 | Textos que leen la ROM de la VGA | algunas rutinas dibujan letras leyendo la fuente de la BIOS en F000:FA6E | se copia `font8x8.inc` a esa dirección al iniciar |
+| Fallo de memoria al leer la fuente de la BIOS (F000:FA6E) | `LinPtr` trataba todo segmento desde $C000 como variable de Pascal, y $F000 también caía ahí | solo $C000-$EFFF son variables; $F000 en adelante es memoria emulada. Lo descubrimos al agregar la pantalla de créditos del port, y también afectaba al editor de mapas |
 | `No warriors in this unit` | no es un fallo: el equipo *Annihilators* del original tiene 0 soldados | — |
 
 ## 5. Pruebas
@@ -72,7 +73,17 @@ Las pruebas se hicieron en:
 - **Windows x86-64**: los ejecutables se compilaron con el RTL win64 de FPC
   y se ejecutaron con Wine y el `SDL2.dll` oficial.
 
-## 6. Limitaciones conocidas
+## 6. Créditos del port
+
+En el menú, *Project Credits* muestra la imagen de créditos original del juego
+(`gfx\pcdits.svf`). Al presionar una tecla aparece una segunda pantalla con
+los créditos del port, agregada en `pt2.pas` (procedimiento `portcredits`).
+Se dibuja igual que el resto del menú: el texto se arma plano por plano en el
+modo 12h con la fuente 8x8 de la BIOS, así que no hizo falta agregar archivos
+de datos. Como esa fuente solo tiene caracteres ASCII, los nombres van sin
+acentos.
+
+## 7. Limitaciones conocidas
 
 - **Música**: el reproductor de música (`RADPLAY.ASM`, Reality AdLib Tracker)
   programa directamente el chip de síntesis FM OPL2 de la AdLib. Portarlo

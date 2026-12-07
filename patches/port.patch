@@ -429,10 +429,83 @@ index 863023a..a63efdf 100644
    routep[teami,allw]:=1;
    clear1(visibseg,teami*10000+allw*500-500,124);
 diff --git c/pt2.pas i/pt2.pas
-index 3a69a3b..f4e6236 100644
+index 3a69a3b..e169b0f 100644
 --- c/pt2.pas
 +++ i/pt2.pas
-@@ -213,23 +213,10 @@ MemB($a000,80*(y+15)+25+i)^:=255;
+@@ -86,6 +86,64 @@ procedure goxy(x,y:byte);begin { PORT: INT 10h AH=2 } end;
+ 
+ procedure setpal(n,r,g,b:byte);begin OutPortB($3c8, n);OutPortB($3c9, r);OutPortB($3c9, g);OutPortB($3c9, b);end;
+ 
++{ PORT: creditos del port. Se muestran despues de la pantalla de creditos
++  original, con el mismo metodo: se arma cada plano de color del modo 12h
++  en ownseg y se copia a la VGA. El texto usa la fuente 8x8 de la BIOS
++  (F000:FA6E), en tamano normal o al doble. }
++function pcdoble(n:byte):byte;   { 4 bits -> 8 bits, cada bit repetido }
++var k,r:byte;
++begin
++r:=0;
++for k:=0 to 3 do if(n and (8 shr k))<>0 then r:=r or (3 shl (6-2*k));
++pcdoble:=r;
++end;
++
++procedure pclinea(plano:byte;const t:string;y:word;grande:boolean;col:byte);
++var a,r,x0,o:word;g:byte;
++begin
++if((col shr plano) and 1)=1 then begin
++  if grande then x0:=(80-length(t)*2) div 2 else x0:=(80-length(t)) div 2;
++  for a:=1 to length(t) do
++  for r:=0 to 7 do begin
++    g:=MemB($f000,$fa6e+ord(t[a])*8+r)^;
++    if grande then begin
++      o:=(y+r*2)*80+x0+(a-1)*2;
++      MemB(ownseg,o)^:=pcdoble(g shr 4);MemB(ownseg,o+1)^:=pcdoble(g and 15);
++      MemB(ownseg,o+80)^:=pcdoble(g shr 4);MemB(ownseg,o+81)^:=pcdoble(g and 15);
++    end else
++      MemB(ownseg,(y+r)*80+x0+a-1)^:=g;
++  end;
++end;
++end;
++
++procedure portcredits;
++var p,i:byte;
++begin
++for i:=0 to 15 do setpal(PEL_val[i],0,0,0);
++for p:=0 to 3 do begin
++  clear(ownseg,9600);
++  pclinea(p,'PAYBACKTIME 2',40,true,14);
++  pclinea(p,'PORT NATIVO PARA LINUX Y WINDOWS',64,true,15);
++  pclinea(p,'Recompilado desde el codigo fuente original (Turbo Pascal 7 + ensamblador)',100,false,7);
++  pclinea(p,'con Free Pascal y SDL2, sin emular el ejecutable de DOS.',112,false,7);
++  pclinea(p,'PORT DESARROLLADO POR',164,true,14);
++  pclinea(p,'Oscar Gabriel Rogelio Jimenez Hernandez',200,true,15);
++  pclinea(p,'Roberto Joshua Garcia Solis',224,true,15);
++  pclinea(p,'JUEGO ORIGINAL',284,true,14);
++  pclinea(p,'Niko Nevatie y Kari Luojus',320,true,15);
++  pclinea(p,'(C) 1994-1997, liberado como dominio publico',344,false,7);
++  pclinea(p,'github.com/Chino061223/paybacktime2-port',400,false,7);
++  pclinea(p,'Presiona cualquier tecla',444,false,15);
++  OutPortW($03c4,((1 shl p) shl 8) or 2);
++  wipe(ownseg,$a000,0,0,9600);
++end;
++OutPortW($03c4,$0f02);
++setpal(PEL_val[7],42,42,42);
++setpal(PEL_val[14],63,48,8);
++setpal(PEL_val[15],63,63,63);
++BiosReadKey;
++end;
++
+ procedure credits;
+ var i:byte;
+ begin
+@@ -129,6 +187,7 @@ setpal(PEL_val[i],
+        round(palette[i*3+2]*0.63));
+ 
+ BiosReadKey;
++portcredits; { PORT: creditos del port }
+ 
+ if(mver<>0)then begin
+ musics:=0;endplayer;
+@@ -213,23 +272,10 @@ MemB($a000,80*(y+15)+25+i)^:=255;
  end;
  {mem[$a000:25+80*(295+i)]:=128;}
  y:=y*80;
